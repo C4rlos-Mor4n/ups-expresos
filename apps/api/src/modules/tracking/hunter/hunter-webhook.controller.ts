@@ -114,7 +114,17 @@ export class HunterWebhookController {
       reports = items.map((item) => normalizeHunterPayload(item, kind));
     } catch (error) {
       if (error instanceof HunterPayloadError) {
-        this.logger.warn(`Rejected Hunter payload (400) ip=${request.ip} ${request.path}: ${error.message}`);
+        // Se registra el cuerpo recibido (recortado) para poder ajustar el contrato con Hunter.
+        // La API key viaja en cabecera o en la URL, nunca en el cuerpo.
+        let raw: string;
+        try {
+          raw = typeof body === 'string' ? body : JSON.stringify(body);
+        } catch {
+          raw = '[no serializable]';
+        }
+        this.logger.warn(
+          `Rejected Hunter payload (400) ip=${request.ip} ${request.path} content-type=${request.headers['content-type'] ?? 'ausente'}: ${error.message} | cuerpo=${(raw ?? '').slice(0, 1000)}`,
+        );
         throw new BadRequestException(error.message);
       }
       throw error;
