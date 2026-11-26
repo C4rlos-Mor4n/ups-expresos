@@ -137,6 +137,13 @@ describe('normalizeHunterPayload', () => {
     expect(() => normalizeHunterPayload(EVENT_EXAMPLE, undefined, new Date('2022-11-10T00:00:00Z'))).toThrow('too old');
   });
 
+  it('accepts IdMensaje and EstadoOperativo, which Hunter sends in newer contract versions', () => {
+    const report = normalizeHunterPayload({ ...EVENT_EXAMPLE, IdMensaje: 987654321, EstadoOperativo: 'EN_RUTA' }, undefined, AT);
+    expect(report.externalId).toBe('4631511939');
+    expect(report.raw['IdMensaje']).toBe(987654321);
+    expect(report.raw['EstadoOperativo']).toBe('EN_RUTA');
+  });
+
   it('enforces the expected kind on dedicated endpoints', () => {
     expect(() => normalizeHunterPayload(ALERT_EXAMPLE, 'EVENT', AT)).toThrow(HunterPayloadError);
   });

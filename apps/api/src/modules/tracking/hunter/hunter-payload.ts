@@ -49,6 +49,8 @@ export const HUNTER_ALLOWED_FIELDS = new Set([
   'NumeroSatelites', 'CalidadGPS', 'EstadoIgnicion', 'Velocidad', 'Rumbo', 'Altitud',
   'VoltajeAlimentacion', 'VoltajeBateriaDispositivo', 'NivelBateriaDispositivo', 'Odometro', 'Horometro',
   'IdActivo', 'Alias', 'Etiqueta', 'Descripcion', 'EstadoGPS',
+  // Campos que Hunter envía en versiones posteriores del contrato (vistos en producción, nov 2026).
+  'IdMensaje', 'EstadoOperativo',
   'VelocidadCAN', 'rpmCAN', 'PosicionAceleradorCAN', 'OdometroCAN', 'OdometroViajeCAN', 'NivelGasolinaCAN',
   'CombustibleRestanteCAN', 'EngraneTransmisionCAN', 'TemperaturaRefrigeranteCAN', 'IndiceGasolinaCAN',
   'VolatajeAlimentacionCAN', 'VoltajeAlimentacionCAN', 'EstadoSenalesGiroCAN', 'GasolinaConsumidaPorViajeCAN',
