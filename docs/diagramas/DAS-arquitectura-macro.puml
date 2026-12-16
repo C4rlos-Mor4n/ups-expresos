@@ -1,0 +1,54 @@
+@startuml DAS-arquitectura-macro
+!pragma layout smetana
+!include _estilo.iuml
+title Arquitectura a nivel macro de UPS GO
+
+actor "Estudiante" as E
+actor "Conductor" as C
+actor "Administrador" as A
+component "Proveedor de rastreo\nHunter (sistema externo)" as HUN
+component "Servidor SMTP\n(sistema externo)" as SMTP
+
+package "Clientes" {
+  component "ARQ-01\nApp móvil\n(Expo Router, React Native)" as APP
+  component "ARQ-02\nPanel web administrativo\n(Next.js)" as WEB
+}
+
+component "ARQ-03\nGateway HTTP (Caddy)" as GW
+
+package "ARQ-04  API (monolito modular NestJS)" {
+  component "ARQ-05\nAuth\nOTP, JWT, sesiones, roles" as AUTH
+  component "ARQ-06\nOperational\nconsulta y asignaciones" as OPE
+  component "ARQ-07\nCalendar\nhorarios y salidas" as CAL
+  component "ARQ-08\nTracking\nrecepción y estado GPS" as TRK
+  component "ARQ-09\nCatálogos y usuarios\n(Stops, Vehicles, Drivers, Admin)" as CAT
+  component "ARQ-10\nAuditLogs" as AUD
+  component "ARQ-11\nHealth" as HEA
+}
+
+database "ARQ-12\nPostgreSQL" as DB
+
+E --> APP
+C --> APP
+A --> WEB
+APP --> GW : REST/JSON (HTTPS)
+WEB --> GW : REST/JSON
+GW --> AUTH
+GW --> OPE
+GW --> CAL
+GW --> TRK
+GW --> CAT
+GW --> HEA
+HUN --> TRK : POST DataForward\n(X-API-Key)
+AUTH --> SMTP : código OTP
+OPE --> TRK : posición del bus
+CAL --> OPE : salidas
+CAT --> AUD
+TRK --> AUD
+AUTH --> DB
+OPE --> DB
+CAL --> DB
+TRK --> DB
+CAT --> DB
+AUD --> DB
+@enduml

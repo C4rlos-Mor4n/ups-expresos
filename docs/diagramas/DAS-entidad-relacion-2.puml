@@ -1,0 +1,50 @@
+@startuml DAS-entidad-relacion-2
+!pragma layout smetana
+!include _estilo.iuml
+hide circle
+skinparam linetype ortho
+title Modelo entidad-relación (2/5): flota y rastreo
+
+entity vehicles {
+  * id : uuid <<PK>>
+  --
+  plate : text <<único>>
+  code : text <<único>>
+  capacity : int
+  status : ACTIVE | MAINTENANCE |\n         INACTIVE
+}
+entity tracking_devices {
+  * id : uuid <<PK>>
+  --
+  provider : HUNTER
+  externalId : text
+  alias : text
+  vehicleId : uuid <<FK, único>>
+  isActive : boolean
+  lastOccurredAt : timestamp
+  lastReceivedAt : timestamp
+  lastLatitude : decimal
+  lastLongitude : decimal
+}
+entity tracking_points {
+  * id : uuid <<PK>>
+  --
+  deviceId : uuid <<FK>>
+  vehicleId : uuid <<FK>>
+  kind : EVENT | ALERT
+  dedupKey : text
+  occurredAt : timestamp
+  receivedAt : timestamp
+  latitude : decimal
+  longitude : decimal
+  speedKph : decimal
+  raw : json
+}
+vehicles |o--o| tracking_devices
+tracking_devices ||--o{ tracking_points
+vehicles |o--o{ tracking_points
+note bottom of tracking_points
+  restricción única (deviceId, dedupKey):
+  impide guardar un reporte repetido
+end note
+@enduml

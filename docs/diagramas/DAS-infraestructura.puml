@@ -1,0 +1,43 @@
+@startuml DAS-infraestructura
+!pragma layout smetana
+!include _estilo.iuml
+title Diagrama de despliegue de UPS GO (entorno de pruebas)
+
+actor "Estudiante /\nConductor" as U1
+actor "Administrador" as U2
+node "Teléfono Android\nApp móvil UPS GO\n(React Native + Expo)" as PH
+node "Navegador web\nPanel administrativo" as BR
+cloud "Internet\n(HTTPS)" as NET
+node "Equipos GPS\nde los buses" as GPS
+cloud "Plataforma de rastreo\nHunter (DataForward)" as HUN
+node "Servidor SMTP\n(códigos de acceso)" as SMTP
+node "OpenStreetMap\n(teselas del mapa)" as OSM
+node "Expo EAS\n(compilación y\nactualizaciones OTA)" as EAS
+
+node "Servidor Ubuntu Server 22.04/24.04 LTS\n2 vCPU · 8 GB RAM · SSD 100-250 GB\nDocker + Docker Compose" as SRV {
+  node "ngrok\n(túnel público temporal)" as NGR
+  node "gateway\nCaddy 2 · puerto 80" as GW
+  node "api\nNode.js 20 + NestJS 11\npuerto 3000" as API
+  node "web\nNext.js 16\npuerto 3001" as WEB
+  node "migrate\nprisma migrate deploy\n(se ejecuta y termina)" as MIG
+  database "postgres\nPostgreSQL 17\nvolumen ups_go_pgdata" as DB
+}
+
+U1 --> PH
+U2 --> BR
+PH --> NET : HTTPS
+BR --> NET : HTTPS
+NET --> NGR
+NGR --> GW : HTTP
+GW --> API : /
+GW --> WEB : /panel
+API --> DB : SQL (Prisma)
+MIG --> DB : migraciones
+WEB --> API : red interna
+GPS --> HUN : reportes GPS
+HUN --> NET : POST DataForward\n(clave X-API-Key)
+API --> SMTP : SMTP 587
+PH --> OSM : teselas
+BR --> OSM : teselas
+EAS ..> PH : APK y OTA
+@enduml

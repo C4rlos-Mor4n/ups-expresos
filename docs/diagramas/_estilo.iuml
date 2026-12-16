@@ -1,0 +1,13 @@
+skinparam backgroundColor white
+skinparam dpi 170
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam ArrowColor #333333
+skinparam NodeBorderColor #333333
+skinparam ComponentBorderColor #333333
+skinparam PackageBorderColor #666666
+skinparam ClassBorderColor #333333
+skinparam StateBorderColor #333333
+skinparam EntityBorderColor #333333

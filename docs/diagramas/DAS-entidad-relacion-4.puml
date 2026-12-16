@@ -1,0 +1,73 @@
+@startuml DAS-entidad-relacion-4
+!pragma layout smetana
+!include _estilo.iuml
+hide circle
+skinparam linetype ortho
+title Modelo entidad-relación (4/5): calendarios y horarios
+
+entity service_lines <<resumen>>
+entity route_paths <<resumen>>
+entity route_path_stops <<resumen>>
+entity service_calendars {
+  * id : uuid <<PK>>
+  --
+  serviceLineId : uuid <<FK>>
+  validFrom : date
+  validUntil : date
+  timezone : text
+  status : DRAFT | PUBLISHED |\n         ARCHIVED
+}
+entity service_exceptions {
+  * id : uuid <<PK>>
+  --
+  serviceCalendarId : uuid <<FK>>
+  serviceDate : date
+  reason : HOLIDAY | VACATION |\n         EXAM_PERIOD
+  effect : NO_SERVICE | REPLACE_TIMES |\n         ADD_TIMES
+  status : DRAFT | PUBLISHED |\n         CANCELLED
+}
+entity schedule_patterns {
+  * id : uuid <<PK>>
+  --
+  serviceCalendarId : uuid <<FK>>
+  exceptionId : uuid <<FK>>
+  direction : IDA | RETORNO
+  status : DRAFT | PUBLISHED |\n         ARCHIVED
+}
+entity schedule_pattern_days {
+  * id : uuid <<PK>>
+  --
+  schedulePatternId : uuid <<FK>>
+  weekday : MONDAY ... SUNDAY
+}
+entity schedule_times {
+  * id : uuid <<PK>>
+  --
+  schedulePatternId : uuid <<FK>>
+  departureTime : time
+  approximateArrivalTime : time
+}
+entity schedule_journey_templates {
+  * id : uuid <<PK>>
+  --
+  scheduleTimeId : uuid <<FK>>
+  routePathId : uuid <<FK>>
+}
+entity scheduled_stop_times {
+  * id : uuid <<PK>>
+  --
+  journeyTemplateId : uuid <<FK>>
+  routePathStopId : uuid <<FK>>
+  offsetMinutes : int
+}
+service_lines ||--o{ service_calendars
+service_calendars ||--o{ service_exceptions
+service_calendars ||--o{ schedule_patterns
+service_exceptions |o--o{ schedule_patterns
+schedule_patterns ||--o{ schedule_pattern_days
+schedule_patterns ||--o{ schedule_times
+schedule_times ||--o{ schedule_journey_templates
+route_paths ||--o{ schedule_journey_templates
+schedule_journey_templates ||--o{ scheduled_stop_times
+route_path_stops ||--o{ scheduled_stop_times
+@enduml

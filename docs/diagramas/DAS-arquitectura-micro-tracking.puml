@@ -1,0 +1,61 @@
+@startuml DAS-arquitectura-micro-tracking
+!pragma layout smetana
+!include _estilo.iuml
+title ARQ-08 Tracking: estructura interna (nivel micro)
+
+class HunterWebhookController {
+  +receiveAny(request, body)
+  +receiveEvents(request, body)
+  +receiveAlerts(request, body)
+  -authorize(request)
+}
+class "hunter-payload" as HP <<funciones puras>> {
+  +coerceHunterBody(body)
+  +normalizeHunterPayload(item, kind)
+  +trackingDedupKey(report)
+  +parseHunterDate(text)
+}
+class TrackingService {
+  +ingest(reports)
+  +toPosition(device, now)
+  +positionsForVehicles(ids)
+  +purgeHistory(now)
+}
+class "tracking-freshness" as TF <<funciones puras>> {
+  +positionAgeSeconds(occurredAt, receivedAt, now)
+  +classifyFreshness(ageSeconds, thresholds)
+  +liveBusPhase(assignment, now)
+}
+class TrackingLiveService {
+  +departureLive(departureId)
+  +driverAssignmentLive(userId, assignmentId)
+  +listDevices()
+  +bindDevice(actorId, deviceId, vehicleId)
+  +setDeviceActive(actorId, deviceId, isActive)
+  +fleet()
+  +alerts(hours)
+  +trail(vehicleId, from, to)
+}
+class OperationsAutoRunService {
+  +tick(now)
+}
+class StudentTrackingController
+class DriverTrackingController
+class AdminTrackingController
+class PrismaService
+class AuditLogsService
+
+HunterWebhookController --> HP : valida y normaliza
+HunterWebhookController --> TrackingService : ingest
+TrackingService --> TF : clasifica frescura
+TrackingService --> PrismaService : tracking_devices, tracking_points
+TrackingLiveService --> TrackingService
+TrackingLiveService --> TF
+TrackingLiveService --> PrismaService
+TrackingLiveService --> AuditLogsService
+StudentTrackingController --> TrackingLiveService
+DriverTrackingController --> TrackingLiveService
+AdminTrackingController --> TrackingLiveService
+OperationsAutoRunService --> TrackingService
+OperationsAutoRunService --> PrismaService
+@enduml

@@ -1,0 +1,59 @@
+@startuml DAS-entidad-relacion-3
+!pragma layout smetana
+!include _estilo.iuml
+hide circle
+skinparam linetype ortho
+title Modelo entidad-relación (3/5): campus, líneas, rutas y paradas
+
+entity campuses {
+  * id : uuid <<PK>>
+  --
+  code : text <<único>>
+  name : text
+  latitude : decimal
+  longitude : decimal
+}
+entity service_lines {
+  * id : uuid <<PK>>
+  --
+  campusId : uuid <<FK>>
+  destinationCampusId : uuid <<FK>>
+  code : text
+  name : text
+  type : CAMPUS_ROUTE |\n       INTERCAMPUS
+}
+entity service_line_campuses {
+  * id : uuid <<PK>>
+  --
+  serviceLineId : uuid <<FK>>
+  campusId : uuid <<FK>>
+}
+entity route_paths {
+  * id : uuid <<PK>>
+  --
+  serviceLineId : uuid <<FK>>
+  code : text
+  direction : IDA | RETORNO
+}
+entity stops {
+  * id : uuid <<PK>>
+  --
+  name : text
+  latitude : decimal
+  longitude : decimal
+  isActive : boolean
+}
+entity route_path_stops {
+  * id : uuid <<PK>>
+  --
+  routePathId : uuid <<FK>>
+  stopId : uuid <<FK>>
+  stopOrder : int
+}
+campuses ||--o{ service_lines
+campuses ||--o{ service_line_campuses
+service_lines ||--o{ service_line_campuses
+service_lines ||--o{ route_paths
+route_paths ||--o{ route_path_stops
+stops ||--o{ route_path_stops
+@enduml

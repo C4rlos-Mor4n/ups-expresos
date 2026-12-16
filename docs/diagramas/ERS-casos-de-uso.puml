@@ -1,0 +1,31 @@
+@startuml ERS-casos-de-uso
+!pragma layout smetana
+!include _estilo.iuml
+title Casos de uso principales de UPS GO
+left to right direction
+actor "Estudiante" as EST
+actor "Conductor" as CON
+actor "Administrador" as ADM
+actor "Proveedor Hunter" as HUN <<sistema>>
+
+rectangle "UPS GO" {
+  usecase "Iniciar sesión con código\n(GP-RF-01, 02)" as U1
+  usecase "Consultar líneas, salidas\ny paradas (GP-RF-03, 04)" as U2
+  usecase "Ver el bus en el mapa\n(GP-RF-05)" as U3
+  usecase "Guardar preferencias\n(GP-RF-06)" as U4
+  usecase "Ver la jornada e iniciar o\nfinalizar recorridos\n(GP-RF-07, 08)" as U5
+  usecase "Enviar reportes de posición\ny alertas (GP-RF-09, 10)" as U6
+  usecase "Administrar catálogos, horarios,\nasignaciones, equipos GPS y flota\n(GP-RF-11 a 15, 17)" as U7
+  usecase "Gestionar usuarios y\nconsultar auditoría\n(GP-RF-16, 17)" as U8
+}
+EST --> U1
+EST --> U2
+EST --> U3
+EST --> U4
+CON --> U1
+CON --> U5
+ADM --> U1
+ADM --> U7
+ADM --> U8
+HUN --> U6
+@enduml

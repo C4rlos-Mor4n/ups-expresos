@@ -1,0 +1,26 @@
+@startuml DAS-estados
+!pragma layout smetana
+!include _estilo.iuml
+title Control global: variables de estado de UPS GO
+
+state "Asignación de salida (service_assignments.status)" as ASG {
+  [*] --> ASSIGNED : el administrador asigna\nbus y conductor
+  ASSIGNED --> CANCELLED : el administrador cancela
+}
+state "Recorrido (service_runs.status)" as RUN {
+  [*] --> IN_PROGRESS : inicia el conductor (DRIVER)\no el sistema (SYSTEM)
+  IN_PROGRESS --> COMPLETED : finaliza el conductor\no el sistema
+}
+state "Frescura de la posición del bus" as FRS {
+  [*] --> LIVE : llega un reporte válido
+  LIVE --> STALE : antigüedad > 120 s
+  STALE --> OFFLINE : antigüedad > 900 s
+  STALE --> LIVE : llega un reporte válido
+  OFFLINE --> LIVE : llega un reporte válido
+}
+state "Publicación de calendarios y patrones" as PUB {
+  [*] --> DRAFT : se crea
+  DRAFT --> PUBLISHED : se publica
+  PUBLISHED --> ARCHIVED : se archiva
+}
+@enduml

@@ -1,0 +1,41 @@
+@startuml DAS-arquitectura-micro-app
+!pragma layout smetana
+!include _estilo.iuml
+title ARQ-01 App móvil: estructura interna (nivel micro)
+
+package "Pantallas (Expo Router)" {
+  component "(auth)\nlogin · otp" as AUTHS
+  component "(student)\ncampuses · línea · salida · perfil" as STUS
+  component "(driver)\nasignaciones · recorrido · perfil" as DRIS
+}
+package "Componentes" {
+  component "LiveBusSection /\nDriverGpsCard" as LBS
+  component "LiveMap\n(WebView + Leaflet)" as MAP
+}
+package "Lógica" {
+  component "AuthContext\n(sesión y rol)" as CTX
+  component "useLivePolling\n(consulta cada 10 s)" as POLL
+  component "auth.service" as SAUTH
+  component "operational.service" as SOP
+  component "student-preferences.service\ncampus-preference.service" as PREF
+}
+component "api/client\n(HTTP, renovación de token)" as CLI
+database "SecureStore (tokens, usuario)\ny preferencias locales" as LOC
+component "API UPS GO\n(HTTPS)" as API
+
+AUTHS --> CTX
+STUS --> CTX
+DRIS --> CTX
+STUS --> LBS
+DRIS --> LBS
+LBS --> POLL
+LBS --> MAP
+POLL --> SOP
+CTX --> SAUTH
+SAUTH --> CLI
+SOP --> CLI
+STUS --> PREF
+PREF --> LOC
+CTX --> LOC : tokens
+CLI --> API
+@enduml

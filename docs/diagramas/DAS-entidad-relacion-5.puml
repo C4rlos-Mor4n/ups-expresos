@@ -1,0 +1,54 @@
+@startuml DAS-entidad-relacion-5
+!pragma layout smetana
+!include _estilo.iuml
+hide circle
+skinparam linetype ortho
+title Modelo entidad-relación (5/5): salidas, asignaciones y recorridos
+
+entity service_lines <<resumen>>
+entity service_calendars <<resumen>>
+entity schedule_times <<resumen>>
+entity schedule_journey_templates <<resumen>>
+entity vehicles <<resumen>>
+entity drivers <<resumen>>
+entity scheduled_departures {
+  * id : uuid <<PK>>
+  --
+  sourceScheduleTimeId : uuid <<FK>>
+  serviceCalendarId : uuid <<FK>>
+  serviceLineId : uuid <<FK>>
+  serviceDate : date
+  scheduledTime : time
+  direction : IDA | RETORNO
+  source : REGULAR | EXCEPTION_REPLACE |\n         EXCEPTION_ADD
+}
+entity service_assignments {
+  * id : uuid <<PK>>
+  --
+  scheduledDepartureId : uuid <<FK>>
+  vehicleId : uuid <<FK>>
+  driverId : uuid <<FK>>
+  journeyTemplateId : uuid <<FK>>
+  plannedStartAt : timestamp
+  plannedEndAt : timestamp
+  status : ASSIGNED | CANCELLED
+}
+entity service_runs {
+  * id : uuid <<PK>>
+  --
+  serviceAssignmentId : uuid <<FK, único>>
+  status : IN_PROGRESS | COMPLETED
+  startedAt : timestamp
+  completedAt : timestamp
+  startSource : DRIVER | SYSTEM
+  completionSource : DRIVER | SYSTEM
+}
+service_lines ||--o{ scheduled_departures
+service_calendars ||--o{ scheduled_departures
+schedule_times ||--o{ scheduled_departures
+scheduled_departures ||--o{ service_assignments
+schedule_journey_templates ||--o{ service_assignments
+vehicles ||--o{ service_assignments
+drivers ||--o{ service_assignments
+service_assignments ||--o| service_runs
+@enduml

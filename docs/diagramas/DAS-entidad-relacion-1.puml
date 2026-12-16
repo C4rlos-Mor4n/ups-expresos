@@ -1,0 +1,57 @@
+@startuml DAS-entidad-relacion-1
+!pragma layout smetana
+!include _estilo.iuml
+hide circle
+skinparam linetype ortho
+title Modelo entidad-relación (1/5): acceso y auditoría
+
+entity users {
+  * id : uuid <<PK>>
+  --
+  email : text <<único>>
+  name : text
+  role : STUDENT | DRIVER |\n       ADMIN | SUPER_ADMIN
+  emailVerified : boolean
+  isActive : boolean
+}
+entity auth_verification_codes {
+  * id : uuid <<PK>>
+  --
+  email : text <<único>>
+  codeHash : text
+  attempts : int
+  expiresAt : timestamp
+  usedAt : timestamp
+}
+entity sessions {
+  * id : uuid <<PK>>
+  --
+  userId : uuid <<FK>>
+  refreshTokenHash : text <<único>>
+  expiresAt : timestamp
+  revokedAt : timestamp
+}
+entity audit_logs {
+  * id : uuid <<PK>>
+  --
+  actorId : uuid <<FK>>
+  action : text
+  entity : text
+  entityId : text
+  metadata : json
+  createdAt : timestamp
+}
+entity drivers {
+  * id : uuid <<PK>>
+  --
+  userId : uuid <<FK, único>>
+  name : text
+  phone : text
+  licenseNumber : text
+  status : ACTIVE | INACTIVE
+}
+users ||--o| auth_verification_codes
+users ||--o{ sessions
+users ||--o{ audit_logs
+users |o--o| drivers
+@enduml
