@@ -1,0 +1,46 @@
+@startuml DAS-secuencia-reporte
+!pragma layout smetana
+!include _estilo.iuml
+title Secuencia: recepción de un reporte del proveedor y consulta del estudiante
+
+participant "Hunter\n(DataForward)" as H
+participant "Gateway\n(ARQ-03)" as G
+participant "API: Tracking\n(ARQ-08)" as T
+database "PostgreSQL\n(ARQ-12)" as DB
+participant "App móvil\n(ARQ-01)" as A
+
+H -> G : POST /integrations/hunter/dataforward\n(cabecera X-API-Key)
+G -> T : reenvía y registra el acceso
+alt integración sin clave configurada
+  T --> H : 503
+else IP no permitida (si hay lista de IP)
+  T --> H : 403
+else clave ausente o incorrecta
+  T --> H : 401 (rechazo registrado con IP y motivo, sin la clave)
+else campos no documentados, fecha inválida\no más de los reportes permitidos por solicitud
+  T --> H : 400 (solicitud descartada y registrada)
+else solicitud válida
+  loop por cada reporte
+    T -> DB : busca el equipo; si no existe lo registra\nsin bus vinculado
+    T -> DB : inserta el punto (clave única por equipo,\ntipo, hora, suceso y descripción)
+    alt reporte repetido
+      DB --> T : conflicto de unicidad (se cuenta como repetido)
+    else reporte nuevo
+      alt el reporte trae posición válida y su hora\nes posterior a la última posición del equipo
+        T -> DB : actualiza la última posición del equipo
+      else sin posición válida o reporte anterior
+        T -> T : queda solo en el historial\nsin mover la última posición
+      end
+    end
+  end
+  T --> H : 200 con recibidos, aceptados y repetidos
+end
+
+loop cada 10 s con el mapa abierto
+  A -> G : GET posición del bus (token de acceso)
+  G -> T : reenvía
+  T -> DB : consulta última posición y recorrido
+  T -> T : clasifica LIVE (≤120 s), STALE (≤900 s) u OFFLINE
+  T --> A : posición con su estado de vigencia
+end
+@enduml
