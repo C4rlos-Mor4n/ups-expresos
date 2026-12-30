@@ -34,8 +34,10 @@ Alias de importación: `@/*` → `src/*`.
 
 - Tokens y usuario en `expo-secure-store` (`access_token`, `refresh_token`, `user`); nunca en almacenamiento no cifrado.
 - El interceptor añade `Authorization: Bearer <access>`. Ante un 401 intenta **un único** refresh compartido entre
-  solicitudes concurrentes; si rota, actualiza SecureStore y el estado React (`onTokensRotated`); si falla, limpia la
-  sesión (`onSessionExpired`) y el guard redirige a login.
+  solicitudes concurrentes; si rota, actualiza SecureStore y el estado React (`onTokensRotated`); si el endpoint de refresh la rechaza (4xx), limpia la
+  sesión (`onSessionExpired`) y el guard redirige a login. Un fallo transitorio (sin red, timeout, 5xx, 429) **no**
+  cierra la sesión: la pantalla recibe el error original. Una "época de sesión" (`invalidateSessionEpoch`) evita que
+  un refresh en vuelo reescriba tokens después de un cierre de sesión.
 - `logout` revoca la sesión en el backend (best-effort) y limpia siempre el almacenamiento local.
 - El guard de `_layout.tsx` impide abrir el espacio de otro rol mediante deep links (`canAccessRoleRoute`); es una
   comodidad visual, no seguridad: el backend autoriza cada endpoint.
@@ -91,7 +93,7 @@ DTOs NestJS → OpenAPI → openapi-typescript → src/api/generated/openapi.ts
 
 ## Red
 
-- Timeout de 10 s. Los errores se traducen a mensajes para el usuario en `utils/error-message.ts`
+- Timeout de 10 s. El 429 se muestra siempre en español (`RATE_LIMIT_MESSAGE`). Los errores se traducen a mensajes para el usuario en `utils/error-message.ts`
   (sin exponer detalles técnicos).
 - Conectividad inestable: el estado de sesión se conserva y nunca se inventan datos de horarios u operación.
 
@@ -105,7 +107,12 @@ DTOs NestJS → OpenAPI → openapi-typescript → src/api/generated/openapi.ts
   conocida`, `Sin señal GPS`, `Ubicación no disponible`).
 - `components/driver-gps-card.tsx` — "GPS del bus" para el conductor (detalle del servicio y recorrido en curso).
   El teléfono del conductor **no** envía ubicación: la fuente es el GPS Hunter del bus.
-- `hooks/use-live-polling.ts` — polling que respeta `refreshAfterSeconds` del servidor y se pausa en segundo plano.
+- `hooks/use-live-polling.ts` — polling que respeta `refreshAfterSeconds` del servidor (acotado a 5–300 s), se pausa en
+  segundo plano y nunca solapa solicitudes. Tras un fallo retrocede de forma exponencial (tope 120 s); con 429 espera
+  `Retry-After` (mínimo 60 s) y no reintenta al volver a primer plano antes de ese plazo (`utils/polling.ts`). Expone
+  `staleSeconds` para avisar "Sin conexión · última actualización hace X" en vez de mostrar un dato viejo como vigente.
+- El mapa carga Leaflet desde unpkg con SRI. Si el CDN o los tiles fallan, la página lo avisa; la WebView no navega
+  fuera de la página del mapa. Pendiente: empaquetar Leaflet localmente para no depender del CDN.
 - `utils/live.ts` — textos de estado y antigüedad ("hace 12 s"), con tests.
 
 Backend y reglas: [`../api/tracking-hunter.md`](../api/tracking-hunter.md).

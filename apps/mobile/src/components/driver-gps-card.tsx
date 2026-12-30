@@ -6,7 +6,7 @@ import { Colors } from "@/constants/Colors";
 import { useLivePolling } from "@/hooks/use-live-polling";
 import { operationalService } from "@/services/operational.service";
 import type { DriverRouteStop, LiveBus } from "@/types/operational";
-import { liveStatusCopy, type LiveTone } from "@/utils/live";
+import { liveStatusCopy, offlineNotice, withElapsedAge, type LiveTone } from "@/utils/live";
 
 const DRIVER_REFRESH_SECONDS = 15;
 const fixedRefresh = () => DRIVER_REFRESH_SECONDS;
@@ -27,7 +27,12 @@ export function DriverGpsCard({
   showMap?: boolean;
 }) {
   const fetcher = useCallback(() => operationalService.getDriverAssignmentLive(assignmentId), [assignmentId]);
-  const { data: bus, error } = useLivePolling<LiveBus>(fetcher, fixedRefresh);
+  const { data, error, staleSeconds } = useLivePolling<LiveBus>(fetcher, fixedRefresh);
+  const offline = error !== null && data !== null;
+  const bus = useMemo(
+    () => (data && offline && staleSeconds ? withElapsedAge(data, staleSeconds) : data),
+    [data, offline, staleSeconds],
+  );
 
   const mapState = useMemo<LiveMapState>(() => {
     const position = bus?.tracking.position;
@@ -51,7 +56,9 @@ export function DriverGpsCard({
     );
   }
 
-  const copy = liveStatusCopy(bus, "driver");
+  const copy = offline
+    ? { title: "Sin conexión", detail: offlineNotice(staleSeconds), tone: "muted" as LiveTone }
+    : liveStatusCopy(bus, "driver");
   return (
     <View style={styles.card}>
       <View style={styles.row}>

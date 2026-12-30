@@ -1,5 +1,5 @@
 import type { LiveBus } from "@/types/operational";
-import { formatAge, liveStatusCopy, phaseLabel } from "./live";
+import { formatAge, liveStatusCopy, phaseLabel, offlineNotice, withElapsedAge } from "./live";
 
 const bus = (overrides: Partial<LiveBus> = {}): LiveBus => ({
   assignmentId: "a",
@@ -47,5 +47,21 @@ describe("live helpers", () => {
     expect(phaseLabel(bus({ startSource: "SYSTEM" }))).toBe("En recorrido · iniciado automáticamente");
     expect(phaseLabel(bus({ phase: "BEFORE_START" }))).toBe("Aún no inicia el recorrido");
     expect(phaseLabel(bus({ phase: "NOT_LIVE" }))).toBeNull();
+  });
+});
+
+
+describe("datos viejos sin conexión", () => {
+  it("suma el tiempo transcurrido a la antigüedad de la posición", () => {
+    const bus = {
+      tracking: { status: "OK", position: { ageSeconds: 5, freshness: "LIVE" } },
+    } as unknown as Parameters<typeof withElapsedAge>[0];
+    expect(withElapsedAge(bus, 40).tracking.position?.ageSeconds).toBe(45);
+    expect(withElapsedAge(bus, 0)).toBe(bus);
+  });
+
+  it("describe la última actualización", () => {
+    expect(offlineNotice(40)).toBe("Sin conexión · última actualización hace 40 s");
+    expect(offlineNotice(null)).toBe("Sin conexión.");
   });
 });

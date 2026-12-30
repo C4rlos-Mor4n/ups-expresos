@@ -61,3 +61,22 @@ export function phaseLabel(bus: LiveBus): string | null {
   if (bus.phase === "BEFORE_START") return "Aún no inicia el recorrido";
   return null;
 }
+
+/**
+ * Cuando falla la conexión, la última respuesta deja de ser "en vivo": se le suma el
+ * tiempo transcurrido desde que llegó para que la antigüedad mostrada sea real.
+ */
+export function withElapsedAge(bus: LiveBus, elapsedSeconds: number): LiveBus {
+  const position = bus.tracking.position;
+  if (!position || elapsedSeconds <= 0) return bus;
+  return {
+    ...bus,
+    tracking: { ...bus.tracking, position: { ...position, ageSeconds: position.ageSeconds + elapsedSeconds } },
+  };
+}
+
+/** Aviso de datos desactualizados por falta de conexión ("Sin conexión · última actualización hace 40 s"). */
+export function offlineNotice(staleSeconds: number | null): string {
+  if (staleSeconds === null) return "Sin conexión.";
+  return `Sin conexión · última actualización ${formatAge(Math.max(0, staleSeconds))}`;
+}

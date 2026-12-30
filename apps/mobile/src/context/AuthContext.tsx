@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, ReactNode } from "react";
 import * as SecureStore from 'expo-secure-store';
-import { setOnSessionExpired, setOnTokensRotated } from "../api/client";
+import { invalidateSessionEpoch, setOnSessionExpired, setOnTokensRotated } from "../api/client";
 import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, USER_KEY } from "../api/session-keys";
 import { authService } from '../services/auth.service';
 
@@ -144,7 +144,9 @@ export function AuthProvider({ children }: Props) {
       // 2. Si el backend no está disponible, no dejar al usuario atrapado.
     }
 
-    // 3. Limpia SecureStore y estado local siempre.
+    // 3. Limpia SecureStore y estado local siempre. Se invalida la época antes
+    // para que un refresh en vuelo no reescriba tokens tras el cierre.
+    invalidateSessionEpoch();
     await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY);
     await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
     await SecureStore.deleteItemAsync(USER_KEY);

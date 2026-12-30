@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Pressable,
   RefreshControl,
@@ -58,7 +58,7 @@ interface LineDeparture extends DepartureSummary {
 }
 
 type FutureLookup =
-  | { status: "idle" | "none" }
+  | { status: "idle" | "none" | "error" }
   | { status: "found"; departure: LineDeparture };
 
 const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
@@ -86,7 +86,6 @@ export default function StudentHomeScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const lookupsInFlight = useRef(new Set<string>());
 
   const load = useCallback(
     async (isPullToRefresh = false) => {
@@ -192,10 +191,9 @@ export default function StudentHomeScreen() {
     if (loading || hero || futureLookup.status !== "idle" || relevantLineIds.size === 0) {
       return;
     }
-    // Evita consultas duplicadas mientras la búsqueda sigue en curso.
-    const lookupKey = `${clock.date}:${activeDirection}:${[...relevantLineIds].join(",")}`;
-    if (lookupsInFlight.current.has(lookupKey)) return;
-    lookupsInFlight.current.add(lookupKey);
+    // Si cambian las dependencias a mitad de la búsqueda (p. ej. al cargar la parada
+    // elegida), la búsqueda anterior se descarta y esta la reemplaza: antes la nueva se
+    // omitía por "ya en curso" y la descartada no dejaba resultado.
     let cancelled = false;
     void (async () => {
       try {
@@ -230,11 +228,10 @@ export default function StudentHomeScreen() {
           setFuture((current) => ({ ...current, [activeDirection]: { status: "none" } }));
         }
       } catch {
+        // Un fallo de red no equivale a "no hay salidas": se avisa para reintentar.
         if (!cancelled) {
-          setFuture((current) => ({ ...current, [activeDirection]: { status: "none" } }));
+          setFuture((current) => ({ ...current, [activeDirection]: { status: "error" } }));
         }
-      } finally {
-        lookupsInFlight.current.delete(lookupKey);
       }
     })();
     return () => {
@@ -372,7 +369,9 @@ export default function StudentHomeScreen() {
                   <Text style={styles.noMoreText}>
                     {futureLookup.status === "none"
                       ? "No hay salidas programadas en los próximos días."
-                      : "Buscando la próxima salida…"}
+                      : futureLookup.status === "error"
+                        ? "No pudimos consultar las próximas salidas. Desliza hacia abajo para actualizar."
+                        : "Buscando la próxima salida…"}
                   </Text>
                 </View>
               </View>

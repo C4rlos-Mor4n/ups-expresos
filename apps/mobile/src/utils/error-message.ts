@@ -4,6 +4,9 @@ import { OperationalContractError } from "@/services/operational-contract";
 const NETWORK_MESSAGE =
   "No pudimos conectarnos al servidor. Verifica tu conexión e intenta nuevamente.";
 
+const RATE_LIMIT_MESSAGE =
+  "Hay muchas solicitudes en este momento. Espera un minuto e intenta nuevamente.";
+
 /**
  * Convierte un error desconocido en un mensaje humano, distinguiendo:
  * - Errores HTTP con respuesta del servidor (4xx/5xx): usa el mensaje del backend
@@ -14,6 +17,8 @@ export function getErrorMessage(error: unknown): string {
   if (isAxiosError(error)) {
     if (error.response) {
       const status = error.response.status;
+      // El 429 del limitador llega en inglés ("ThrottlerException"): se traduce siempre.
+      if (status === 429) return RATE_LIMIT_MESSAGE;
       const backendMessage = error.response.data?.message;
       if (typeof backendMessage === "string" && backendMessage.length > 0) {
         return backendMessage;
@@ -46,4 +51,4 @@ export function getOperationalErrorMessage(error: unknown): string {
   return getErrorMessage(error);
 }
 
-export { NETWORK_MESSAGE };
+export { NETWORK_MESSAGE, RATE_LIMIT_MESSAGE };

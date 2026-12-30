@@ -6,7 +6,7 @@ import { Colors } from "@/constants/Colors";
 import { useLivePolling } from "@/hooks/use-live-polling";
 import { operationalService } from "@/services/operational.service";
 import type { DepartureLive, JourneyStop, LiveBus } from "@/types/operational";
-import { liveStatusCopy, phaseLabel, type LiveTone } from "@/utils/live";
+import { liveStatusCopy, offlineNotice, phaseLabel, withElapsedAge, type LiveTone } from "@/utils/live";
 
 const refreshFrom = (value: DepartureLive) => value.refreshAfterSeconds;
 
@@ -52,14 +52,22 @@ export function LiveBusSection({
 }) {
   const map = useRef<LiveMapHandle>(null);
   const fetcher = useCallback(() => operationalService.getDepartureLive(departureId), [departureId]);
-  const { data } = useLivePolling<DepartureLive>(fetcher, refreshFrom);
+  const { data, error, staleSeconds } = useLivePolling<DepartureLive>(fetcher, refreshFrom);
+  const offline = error !== null && data !== null;
 
-  const visibleBuses = useMemo(() => (data?.buses ?? []).filter((bus) => bus.phase !== "NOT_LIVE"), [data]);
+  const visibleBuses = useMemo(() => {
+    const elapsed = offline && staleSeconds ? staleSeconds : 0;
+    return (data?.buses ?? [])
+      .filter((bus) => bus.phase !== "NOT_LIVE")
+      .map((bus) => withElapsedAge(bus, elapsed));
+  }, [data, offline, staleSeconds]);
   const mapState = useMemo(() => mapStateFrom(stops, visibleBuses, myStopId), [stops, visibleBuses, myStopId]);
 
   if (visibleBuses.length === 0) return null;
   const anyPosition = mapState.buses.length > 0;
-  const headline = liveStatusCopy(visibleBuses[0]!);
+  const headline = offline
+    ? { title: "Sin conexión", detail: offlineNotice(staleSeconds), tone: "muted" as LiveTone }
+    : liveStatusCopy(visibleBuses[0]!);
 
   return (
     <View style={styles.card}>
@@ -97,6 +105,8 @@ export function LiveBusSection({
           <Text style={styles.noMapText}>{headline.detail}</Text>
         </View>
       )}
+
+      {offline ? <Text style={styles.offline}>{offlineNotice(staleSeconds)}</Text> : null}
 
       {visibleBuses.map((bus) => {
         const copy = liveStatusCopy(bus);
@@ -165,5 +175,6 @@ const styles = StyleSheet.create({
   busTitle: { color: Colors.text.dark, fontFamily: "Inter-SemiBold", fontSize: 14 },
   busPhase: { color: Colors.primary, fontFamily: "Inter-SemiBold", fontSize: 12 },
   busDetail: { color: Colors.text.light, fontFamily: "Inter-Regular", fontSize: 12 },
+  offline: { color: "#B7791F", fontFamily: "Inter-SemiBold", fontSize: 12 },
   footnote: { color: "#94A3B8", fontFamily: "Inter-Regular", fontSize: 11, lineHeight: 15 },
 });

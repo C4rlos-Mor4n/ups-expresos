@@ -71,7 +71,8 @@ export function getGuayaquilCurrentTime(now = new Date()): string {
     timeZone: GUAYAQUIL_TIMEZONE,
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
+    // h23 evita que algunos motores devuelvan "24:05" a medianoche.
+    hourCycle: "h23",
   }).formatToParts(now);
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((item) => item.type === type)?.value ?? "00";

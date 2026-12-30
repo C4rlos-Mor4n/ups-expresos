@@ -21,6 +21,7 @@ jest.mock("../services/auth.service", () => ({
 jest.mock("../api/client", () => ({
   setOnSessionExpired: jest.fn(),
   setOnTokensRotated: jest.fn(),
+  invalidateSessionEpoch: jest.fn(),
 }));
 
 const mockGetItem = SecureStore.getItemAsync as jest.Mock;

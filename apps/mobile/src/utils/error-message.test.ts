@@ -1,5 +1,5 @@
 import { AxiosError } from "axios";
-import { getErrorMessage, getOperationalErrorMessage, NETWORK_MESSAGE } from "./error-message";
+import { getErrorMessage, getOperationalErrorMessage, NETWORK_MESSAGE, RATE_LIMIT_MESSAGE } from "./error-message";
 import { OperationalContractError } from "@/services/operational-contract";
 
 function makeAxiosError(status: number, message?: string): AxiosError {
@@ -45,5 +45,19 @@ describe("getErrorMessage", () => {
   it("keeps operational authorization and malformed payload errors user-safe", () => {
     expect(getOperationalErrorMessage(makeAxiosError(403, "Service assignment does not belong to the authenticated driver"))).toBe("No tienes permiso para consultar este servicio.");
     expect(getOperationalErrorMessage(new OperationalContractError())).toBe("Recibimos información incompleta del servicio. Actualiza e intenta nuevamente.");
+  });
+});
+
+describe("429 (limitador de solicitudes)", () => {
+  it("muestra un mensaje en español aunque el backend responda en inglés", () => {
+    const error = new AxiosError("429", undefined, undefined, undefined, {
+      status: 429,
+      data: { message: "ThrottlerException: Too Many Requests" },
+      statusText: "",
+      headers: {},
+      config: { headers: {} } as never,
+    });
+    expect(getErrorMessage(error)).toBe(RATE_LIMIT_MESSAGE);
+    expect(getOperationalErrorMessage(error)).toBe(RATE_LIMIT_MESSAGE);
   });
 });

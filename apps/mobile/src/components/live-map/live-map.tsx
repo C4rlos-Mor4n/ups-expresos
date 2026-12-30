@@ -10,6 +10,8 @@ export interface LiveMapHandle {
   focusBus: () => void;
 }
 
+const MAP_BASE_URL = "https://upsgo.app/";
+
 /** Mapa en vivo (Leaflet en WebView). Recibe paradas y buses; se actualiza sin recargarse. */
 export const LiveMap = forwardRef<LiveMapHandle, { state: LiveMapState; style?: StyleProp<ViewStyle> }>(
   function LiveMap({ state, style }, ref) {
@@ -30,8 +32,16 @@ export const LiveMap = forwardRef<LiveMapHandle, { state: LiveMapState; style?: 
       <View style={[styles.wrap, style]}>
         <WebView
           ref={webview}
-          originWhitelist={["*"]}
-          source={{ html: LIVE_MAP_HTML, baseUrl: "https://upsgo.app/" }}
+          originWhitelist={["about:*", MAP_BASE_URL + "*", "https://unpkg.com/*", "https://*.openstreetmap.org/*"]}
+          source={{ html: LIVE_MAP_HTML, baseUrl: MAP_BASE_URL }}
+          // Solo se carga la página del mapa: cualquier enlace (p. ej. atribuciones) se descarta
+          // para que la WebView no navegue fuera de ella.
+          onShouldStartLoadWithRequest={(request) =>
+            request.url === "about:blank" || request.url.startsWith(MAP_BASE_URL)
+          }
+          // Si la página se recarga (p. ej. el proceso de la WebView se reinicia), el estado
+          // inyectado se pierde: se vuelve a inyectar al terminar de cargar.
+          onLoadStart={() => setReady(false)}
           onLoadEnd={() => setReady(true)}
           javaScriptEnabled
           domStorageEnabled

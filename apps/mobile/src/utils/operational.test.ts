@@ -69,3 +69,19 @@ describe("getRouteEndpoints", () => {
   });
 });
 
+
+describe("hora de Guayaquil en cambios de día y de año", () => {
+  it("a medianoche local de Guayaquil devuelve 00:xx y no 24:xx", () => {
+    // 2027-01-01T05:05Z = 2027-01-01 00:05 en Guayaquil (UTC-5).
+    const now = new Date("2027-01-01T05:05:00Z");
+    expect(getGuayaquilCurrentTime(now)).toBe("00:05");
+    expect(getGuayaquilToday(now)).toBe("2027-01-01");
+  });
+
+  it("31-dic 23:59 en Guayaquil sigue siendo 2026 aunque en UTC ya sea 2027", () => {
+    const now = new Date("2027-01-01T04:59:00Z");
+    expect(getGuayaquilToday(now)).toBe("2026-12-31");
+    expect(getGuayaquilCurrentTime(now)).toBe("23:59");
+    expect(shiftCivilDate("2026-12-31", 1)).toBe("2027-01-01");
+  });
+});

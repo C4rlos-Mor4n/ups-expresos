@@ -1,4 +1,4 @@
-import api, { API_BASE_URL, setOnSessionExpired, setOnTokensRotated, validateApiUrl } from "./client";
+import api, { API_BASE_URL, invalidateSessionEpoch, setOnSessionExpired, setOnTokensRotated, validateApiUrl } from "./client";
 import * as SecureStore from "expo-secure-store";
 import axios, { AxiosAdapter, AxiosError, AxiosHeaders, AxiosResponse, InternalAxiosRequestConfig } from "axios";
 
@@ -26,7 +26,7 @@ function axiosResponse<T>(data: T, config: InternalAxiosRequestConfig): AxiosRes
 const refreshRequestConfig: InternalAxiosRequestConfig = { headers: new AxiosHeaders() };
 
 // Adaptador mock: permite ejercitar los interceptores sin red real.
-function useMockAdapter(handler: (config: InternalAxiosRequestConfig) => Promise<MockAdapterResult>) {
+function mockAdapter(handler: (config: InternalAxiosRequestConfig) => Promise<MockAdapterResult>) {
   const adapter: AxiosAdapter = async (config) => {
     try {
       const result = await handler(config);
@@ -65,7 +65,7 @@ describe("HTTP client", () => {
 
   it("injects the Bearer token from SecureStore", async () => {
     mockGetItem.mockResolvedValue("the-access-token");
-    useMockAdapter(async (config) => {
+    mockAdapter(async (config) => {
       expect(config.headers.Authorization).toBe("Bearer the-access-token");
       return { data: { ok: true }, status: 200 };
     });
@@ -75,7 +75,7 @@ describe("HTTP client", () => {
 
   it("does not add Authorization when there is no token", async () => {
     mockGetItem.mockResolvedValue(null);
-    useMockAdapter(async (config) => {
+    mockAdapter(async (config) => {
       expect(config.headers.Authorization).toBeUndefined();
       return { data: { ok: true }, status: 200 };
     });
@@ -93,7 +93,7 @@ describe("HTTP client", () => {
     );
 
     let calls = 0;
-    useMockAdapter(async (config) => {
+    mockAdapter(async (config) => {
       calls += 1;
       if (calls === 1) throw { status: 401, data: { message: "Unauthorized" } };
       expect(config.headers.Authorization).toBe("Bearer new-token");
@@ -123,7 +123,7 @@ describe("HTTP client", () => {
     setOnTokensRotated(onRotated);
 
     let calls = 0;
-    useMockAdapter(async () => {
+    mockAdapter(async () => {
       calls += 1;
       if (calls === 1) throw { status: 401, data: { message: "Unauthorized" } };
       return { data: { ok: true }, status: 200 };
@@ -143,7 +143,7 @@ describe("HTTP client", () => {
     const onExpired = jest.fn();
     setOnSessionExpired(onExpired);
 
-    useMockAdapter(async () => {
+    mockAdapter(async () => {
       throw { status: 401, data: { message: "Unauthorized" } };
     });
 
@@ -152,6 +152,73 @@ describe("HTTP client", () => {
     expect(mockDeleteItem).toHaveBeenCalledWith("refresh_token");
     expect(mockDeleteItem).toHaveBeenCalledWith("user");
     expect(onExpired).toHaveBeenCalled();
+  });
+
+  it("keeps the session when the refresh fails for a transient reason (offline / 5xx / 429)", async () => {
+    for (const failure of [
+      new AxiosError("Network Error", "ERR_NETWORK"),
+      new AxiosError("boom", undefined, undefined, undefined, {
+        status: 503, data: {}, statusText: "", headers: {}, config: refreshRequestConfig,
+      }),
+      new AxiosError("slow down", undefined, undefined, undefined, {
+        status: 429, data: {}, statusText: "", headers: {}, config: refreshRequestConfig,
+      }),
+    ]) {
+      mockGetItem.mockReset();
+      mockDeleteItem.mockReset();
+      mockGetItem.mockResolvedValueOnce("expired-token").mockResolvedValueOnce("refresh-token");
+      const onExpired = jest.fn();
+      setOnSessionExpired(onExpired);
+      const postSpy = jest.spyOn(axios, "post").mockRejectedValue(failure);
+      mockAdapter(async () => {
+        throw { status: 401, data: { message: "Unauthorized" } };
+      });
+
+      await expect(api.get("/student/campuses")).rejects.toBeTruthy();
+      expect(mockDeleteItem).not.toHaveBeenCalled();
+      expect(onExpired).not.toHaveBeenCalled();
+      postSpy.mockRestore();
+    }
+  });
+
+  it("clears the session when the refresh endpoint rejects the token (401)", async () => {
+    mockGetItem.mockResolvedValueOnce("expired-token").mockResolvedValueOnce("revoked-refresh");
+    const onExpired = jest.fn();
+    setOnSessionExpired(onExpired);
+    const postSpy = jest.spyOn(axios, "post").mockRejectedValue(
+      new AxiosError("Unauthorized", undefined, undefined, undefined, {
+        status: 401, data: {}, statusText: "", headers: {}, config: refreshRequestConfig,
+      }),
+    );
+    mockAdapter(async () => {
+      throw { status: 401, data: { message: "Unauthorized" } };
+    });
+
+    await expect(api.get("/student/campuses")).rejects.toBeTruthy();
+    expect(mockDeleteItem).toHaveBeenCalledWith("refresh_token");
+    expect(onExpired).toHaveBeenCalled();
+    postSpy.mockRestore();
+  });
+
+  it("does not write tokens when the session was closed while the refresh was in flight", async () => {
+    mockGetItem.mockResolvedValueOnce("expired-token").mockResolvedValueOnce("refresh-token");
+    let release!: (value: never) => void;
+    const postSpy = jest.spyOn(axios, "post").mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      }) as Promise<never>,
+    );
+    mockAdapter(async () => {
+      throw { status: 401, data: { message: "Unauthorized" } };
+    });
+
+    const request = api.get("/student/campuses");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    invalidateSessionEpoch(); // logout durante el refresh
+    release(axiosResponse({ accessToken: "late-a", refreshToken: "late-r" }, refreshRequestConfig) as never);
+    await expect(request).rejects.toBeTruthy();
+    expect(mockSetItem).not.toHaveBeenCalledWith("access_token", "late-a");
+    postSpy.mockRestore();
   });
 
   it("shares a single in-flight refresh across simultaneous 401s", async () => {
@@ -168,7 +235,7 @@ describe("HTTP client", () => {
     );
 
     let calls = 0;
-    useMockAdapter(async (config) => {
+    mockAdapter(async (config) => {
       calls += 1;
       if (calls <= 2) throw { status: 401, data: { message: "Unauthorized" } };
       expect(config.headers.Authorization).toBe("Bearer new-token");
@@ -188,7 +255,7 @@ describe("HTTP client", () => {
   });
 
   it("handles network errors without a response", async () => {
-    useMockAdapter(async () => {
+    mockAdapter(async () => {
       throw { isAxiosError: true, message: "Network Error" };
     });
     await expect(api.get("/student/campuses")).rejects.toBeTruthy();
@@ -213,7 +280,7 @@ describe("HTTP client — logout retry after expired access (RC2)", () => {
     );
 
     let calls = 0;
-    useMockAdapter(async (config) => {
+    mockAdapter(async (config) => {
       calls += 1;
       const body = JSON.parse(config.data);
       if (calls === 1) {

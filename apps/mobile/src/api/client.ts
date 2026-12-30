@@ -1,4 +1,4 @@
-import axios, { AxiosError, create as createAxios, InternalAxiosRequestConfig } from "axios";
+import axios, { isAxiosError, AxiosError, create as createAxios, InternalAxiosRequestConfig } from "axios";
 import * as SecureStore from "expo-secure-store";
 import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, USER_KEY } from "./session-keys";
 
@@ -73,34 +73,54 @@ interface RotatedTokens {
 // el mismo refresh en lugar de disparar N llamadas concurrentes.
 let refreshPromise: Promise<RotatedTokens | null> | null = null;
 
-async function refreshAccessToken(): Promise<RotatedTokens | null> {
-  try {
-    const refreshToken = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
-    if (!refreshToken) return null;
+// Época de sesión: sube al cerrar o expirar la sesión. Un refresh que estaba en
+// vuelo y termina después NO debe volver a escribir tokens (sesión zombie tras
+// un cierre de sesión).
+let sessionEpoch = 0;
+export function invalidateSessionEpoch(): void {
+  sessionEpoch += 1;
+}
 
-    const { data } = await axios.post(
+// Un fallo de red, timeout, 429 o 5xx durante el refresh NO prueba que la sesión
+// sea inválida: se propaga el error original y la sesión se conserva. Solo una
+// respuesta 4xx del endpoint de refresh (token revocado/expirado) la invalida.
+function isDefinitiveRefreshRejection(error: unknown): boolean {
+  if (!isAxiosError(error) || !error.response) return false;
+  const status = error.response.status;
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
+// Devuelve los tokens rotados, `null` si la sesión es inválida y lanza si el
+// refresh no pudo completarse por un problema transitorio.
+async function refreshAccessToken(): Promise<RotatedTokens | null> {
+  const epoch = sessionEpoch;
+  const refreshToken = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+  if (!refreshToken) return null;
+
+  let data: { accessToken?: string; refreshToken?: string } | undefined;
+  try {
+    ({ data } = await axios.post(
       `${API_URL}/auth/refresh`,
       { refreshToken },
       { timeout: 10000 },
-    );
-
-    if (data?.accessToken && data?.refreshToken) {
-      await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, data.accessToken);
-      await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, data.refreshToken);
-      // Mantiene el estado React de AuthContext sincronizado con la rotación.
-      onTokensRotated?.(data.accessToken, data.refreshToken);
-      return {
-        accessToken: data.accessToken,
-        refreshToken: data.refreshToken,
-      };
-    }
-    return null;
-  } catch {
-    return null;
+    ));
+  } catch (error) {
+    if (isDefinitiveRefreshRejection(error)) return null;
+    throw error;
   }
+
+  if (!data?.accessToken || !data?.refreshToken) return null;
+  // La sesión se cerró mientras el refresh estaba en vuelo: no resucitarla.
+  if (epoch !== sessionEpoch) return null;
+  await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, data.accessToken);
+  await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, data.refreshToken);
+  // Mantiene el estado React de AuthContext sincronizado con la rotación.
+  onTokensRotated?.(data.accessToken, data.refreshToken);
+  return { accessToken: data.accessToken, refreshToken: data.refreshToken };
 }
 
 async function clearSession(): Promise<void> {
+  invalidateSessionEpoch();
   await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY);
   await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
   await SecureStore.deleteItemAsync(USER_KEY);
@@ -141,7 +161,14 @@ api.interceptors.response.use(
         });
       }
 
-      const tokens = await refreshPromise;
+      let tokens: RotatedTokens | null;
+      try {
+        tokens = await refreshPromise;
+      } catch {
+        // Fallo transitorio del refresh (sin red, 5xx, 429): se conserva la
+        // sesión y la pantalla recibe el error original para mostrar reintento.
+        return Promise.reject(error);
+      }
       if (tokens) {
         original.headers.Authorization = `Bearer ${tokens.accessToken}`;
 
