@@ -25,7 +25,7 @@ const testAppConfig = registerAs<AppConfig>("app", () => ({
   auth: {
     devExposeOtp: true,
     allowedDomains: ["est.ups.edu.ec", "ups.edu.ec"],
-    superAdminEmails: ["carlitosmoran245@gmail.com"],
+    superAdminEmails: ["superadmin@example.com"],
   },
   cors: { origins: ["*"] },
   trustProxyHops: 0,
@@ -103,7 +103,7 @@ describeIntegration("Auth Roles & Demo Accounts Integration Test", () => {
           emailVerified: true,
         },
         {
-          email: "carlitosmoran245@gmail.com",
+          email: "superadmin@example.com",
           role: UserRole.SUPER_ADMIN,
           emailVerified: true,
         },
@@ -116,21 +116,21 @@ describeIntegration("Auth Roles & Demo Accounts Integration Test", () => {
       where: { user: { email: { in: [
         "carlosmoran.v28@gmail.com",
         "carlosmoranvasquez26@gmail.com",
-        "carlitosmoran245@gmail.com",
+        "superadmin@example.com",
       ] } } },
     });
     await prisma.authVerificationCode.deleteMany({
       where: { email: { in: [
         "carlosmoran.v28@gmail.com",
         "carlosmoranvasquez26@gmail.com",
-        "carlitosmoran245@gmail.com",
+        "superadmin@example.com",
       ] } },
     });
     await prisma.user.deleteMany({
       where: { email: { in: [
         "carlosmoran.v28@gmail.com",
         "carlosmoranvasquez26@gmail.com",
-        "carlitosmoran245@gmail.com",
+        "superadmin@example.com",
       ] } },
     });
     await prisma.$disconnect();
@@ -166,8 +166,8 @@ describeIntegration("Auth Roles & Demo Accounts Integration Test", () => {
     expect(me.role).toBe(UserRole.STUDENT);
   });
 
-  it("preserves SUPER_ADMIN role for carlitosmoran245@gmail.com", async () => {
-    const email = "carlitosmoran245@gmail.com";
+  it("preserves SUPER_ADMIN role for superadmin@example.com", async () => {
+    const email = "superadmin@example.com";
     await service.requestCode({ email });
 
     const userInDb = await prisma.user.findUnique({ where: { email } });

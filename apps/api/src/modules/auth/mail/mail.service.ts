@@ -11,7 +11,9 @@ export class MailService {
     try {
       await this.mailProvider.sendOtp(email, code);
     } catch (error) {
-      this.logger.error('Failed to send OTP email', error instanceof Error ? error.stack : String(error));
+      // El servidor SMTP suele repetir el destinatario en su mensaje de error: no se deja en los logs.
+      const detail = (error instanceof Error ? error.stack : undefined) ?? String(error);
+      this.logger.error('Failed to send OTP email', detail.replaceAll(email, '[correo]'));
       throw error;
     }
   }

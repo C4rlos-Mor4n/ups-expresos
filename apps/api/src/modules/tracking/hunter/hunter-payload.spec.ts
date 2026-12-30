@@ -165,3 +165,16 @@ describe('trackingDedupKey / coerceHunterBody', () => {
     expect(() => coerceHunterBody('not json')).toThrow(HunterPayloadError);
   });
 });
+
+describe('values the database cannot store', () => {
+  const now = new Date('2022-10-27T18:00:00Z');
+  it.each([
+    ['Velocidad', 99_999],
+    ['Altitud', 1e12],
+    ['Suceso', 1e12],
+    ['NumeroSatelites', -1e12],
+    ['Calle', 'a\u0000b'],
+  ])('rejects %s = %p as an invalid payload', (field, value) => {
+    expect(() => normalizeHunterPayload({ ...EVENT_EXAMPLE, [field]: value }, undefined, now)).toThrow(HunterPayloadError);
+  });
+});

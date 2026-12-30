@@ -11,6 +11,7 @@ import {
 } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service";
+import { RateLimit } from "../../common/decorators/rate-limit.decorator";
 import { Public } from "../../common/decorators/public.decorator";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { RequestCodeDto } from "./dto/request-code.dto";
@@ -24,13 +25,23 @@ import {
   RequestCodeResponseDto,
 } from "./dto/auth-message-response.dto";
 
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
 @ApiTags("Auth")
 @Controller("auth")
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  // Por IP es holgado (todo el campus sale por la misma); por correo es estricto: evita el bombardeo de
+  // un buzón y que pedir códigos nuevos reinicie los intentos del OTP sin límite.
   @Public()
-  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  @Throttle({ default: { limit: 60, ttl: MINUTE } })
+  @RateLimit(
+    { by: "ip", limit: 1000, ttl: HOUR },
+    { by: "email", limit: 3, ttl: MINUTE },
+    { by: "email", limit: 12, ttl: HOUR },
+  )
   @Post("request-code")
   @ApiOperation({ summary: "Request an OTP verification code" })
   @ApiCreatedResponse({
@@ -50,7 +61,11 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Throttle({ default: { limit: 120, ttl: MINUTE } })
+  @RateLimit(
+    { by: "email", limit: 5, ttl: MINUTE },
+    { by: "email", limit: 30, ttl: HOUR },
+  )
   @Post("verify-code")
   @ApiOperation({ summary: "Verify OTP and obtain access/refresh tokens" })
   @ApiCreatedResponse({
@@ -59,11 +74,16 @@ export class AuthController {
   })
   @ApiBadRequestResponse({ description: "Invalid email or code format" })
   @ApiUnauthorizedResponse({ description: "Invalid or expired code" })
+  @ApiTooManyRequestsResponse({
+    description: "Too many attempts. Try again later.",
+  })
   verifyCode(@Body() dto: VerifyCodeDto): Promise<AuthTokensDto> {
     return this.authService.verifyCode(dto);
   }
 
+  // Cada app renueva cada 15 min desde la misma IP del campus; el token firmado no se puede adivinar.
   @Public()
+  @Throttle({ default: { limit: 1200, ttl: MINUTE } })
   @Post("refresh")
   @ApiOperation({ summary: "Refresh access token using a refresh token" })
   @ApiCreatedResponse({

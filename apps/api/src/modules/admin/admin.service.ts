@@ -97,7 +97,7 @@ export class AdminService {
         where: { id: userId },
         data: {
           ...(dto.role ? { role: dto.role } : {}),
-          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+          ...(typeof dto.isActive === 'boolean' ? { isActive: dto.isActive } : {}),
         },
       });
       if (dto.isActive === false || (dto.role && dto.role !== user.role)) {

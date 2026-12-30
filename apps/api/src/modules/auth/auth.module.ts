@@ -4,6 +4,7 @@ import { PassportModule } from '@nestjs/passport';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { SessionCleanupService } from './session-cleanup.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { MailModule } from './mail/mail.module';
 import { AppConfig } from '../../config/app.config';
@@ -31,7 +32,7 @@ import { AppConfig } from '../../config/app.config';
     MailModule,
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
+  providers: [AuthService, JwtStrategy, SessionCleanupService],
   exports: [AuthService],
 })
 export class AuthModule {}

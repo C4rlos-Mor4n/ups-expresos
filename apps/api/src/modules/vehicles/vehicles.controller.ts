@@ -1,6 +1,5 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiCreatedResponse, ApiOkResponse, ApiParam, ApiBody, ApiBearerAuth, ApiUnauthorizedResponse, ApiForbiddenResponse, ApiNotFoundResponse, ApiBadRequestResponse, ApiConflictResponse } from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -15,7 +14,6 @@ import { VehiclePaginatedResponseDto } from './dto/vehicle-paginated-response.dt
 @ApiTags('Admin Vehicles')
 @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
 @Controller('admin/vehicles')
-@SkipThrottle({ auth: true })
 export class VehiclesController {
   constructor(private readonly vehiclesService: VehiclesService) {}
 
@@ -52,7 +50,7 @@ export class VehiclesController {
   @ApiNotFoundResponse({ description: 'Vehicle not found' })
   @ApiUnauthorizedResponse({ description: 'Unauthorized' })
   @ApiForbiddenResponse({ description: 'Forbidden' })
-  findOne(@Param('id') id: string): Promise<VehicleResponseDto> {
+  findOne(@Param('id', ParseUUIDPipe) id: string): Promise<VehicleResponseDto> {
     return this.vehiclesService.findOne(id);
   }
 
@@ -66,7 +64,7 @@ export class VehiclesController {
   @ApiUnauthorizedResponse({ description: 'Unauthorized' })
   @ApiForbiddenResponse({ description: 'Forbidden' })
   update(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateVehicleDto,
     @CurrentUser('sub') actorId: string,
   ): Promise<VehicleResponseDto> {
@@ -81,7 +79,7 @@ export class VehiclesController {
   @ApiUnauthorizedResponse({ description: 'Unauthorized' })
   @ApiForbiddenResponse({ description: 'Forbidden' })
   remove(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser('sub') actorId: string,
   ): Promise<VehicleResponseDto> {
     return this.vehiclesService.remove(id, actorId);

@@ -220,6 +220,7 @@ model AuditLog {
 
   @@index([actorId])
   @@index([entity, entityId])
+  @@index([createdAt])
   @@map("audit_logs")
 }
 
@@ -328,6 +329,8 @@ model ServiceCalendar {
   validUntil    DateTime                  @db.Date
   timezone      String                    @default("America/Guayaquil")
   status        SchedulePublicationStatus @default(DRAFT)
+  /// Al acercarse validUntil, el mantenimiento de horarios extiende la vigencia (docs/api/domain.md).
+  autoRenew     Boolean                   @default(true)
   createdAt     DateTime                  @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime                  @updatedAt @db.Timestamptz(3)
 
@@ -571,6 +574,7 @@ model TrackingPoint {
   @@unique([deviceId, dedupKey])
   @@index([vehicleId, occurredAt])
   @@index([kind, occurredAt])
+  @@index([occurrenceCode, occurredAt])
   @@index([receivedAt])
   @@map("tracking_points")
 }

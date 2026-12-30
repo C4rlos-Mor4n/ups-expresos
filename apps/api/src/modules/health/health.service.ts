@@ -10,7 +10,12 @@ export class HealthService {
     private readonly prisma: PrismaService,
   ) {}
 
-  check(): Record<string, string> {
+  /** El healthcheck de Docker espera 5 s: la respuesta debe salir antes aunque la base no conteste. */
+  private static readonly DB_TIMEOUT_MS = 3_000;
+
+  /** Salud del servicio. Responde 503 si la base no contesta: sin ella ninguna ruta funciona. */
+  async check(): Promise<Record<string, string>> {
+    await this.checkDb();
     const appConfig = this.configService.get<AppConfig>('app', { infer: true });
     const appName = appConfig?.appName ?? 'UPS GO API';
 
@@ -22,8 +27,14 @@ export class HealthService {
   }
 
   async checkDb(): Promise<Record<string, string>> {
+    let timer: NodeJS.Timeout | undefined;
     try {
-      await this.prisma.$queryRaw`SELECT 1`;
+      await Promise.race([
+        this.prisma.$queryRaw`SELECT 1`,
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Database timeout')), HealthService.DB_TIMEOUT_MS);
+        }),
+      ]);
       return {
         status: 'ok',
         database: 'connected',
@@ -33,6 +44,8 @@ export class HealthService {
         status: 'error',
         database: 'disconnected',
       });
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

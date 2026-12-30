@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ServiceAssignmentStatus, ServiceRunStatus } from '@prisma/client';
+import { DriverStatus, ServiceAssignmentStatus, ServiceRunStatus, VehicleStatus } from '@prisma/client';
 import { AppConfig } from '../../config/app.config';
 import { PrismaService } from '../../database/prisma.service';
 import { OperationalService } from '../operational/operational.service';
@@ -49,12 +49,20 @@ export class OperationsAutoRunService implements OnModuleInit, OnModuleDestroy {
       this.logger.log(`Automatic runs enabled (mode=${mode})`);
       this.timer = setInterval(() => void this.safeTick(), 60_000);
     }
-    this.purgeTimer = setInterval(() => void this.tracking.purgeHistory().catch(() => undefined), 3_600_000);
+    this.purgeTimer = setInterval(() => void this.safePurge(), 3_600_000);
   }
 
   onModuleDestroy(): void {
     if (this.timer) clearInterval(this.timer);
     if (this.purgeTimer) clearInterval(this.purgeTimer);
+  }
+
+  private async safePurge(): Promise<void> {
+    try {
+      await this.tracking.purgeHistory();
+    } catch (error) {
+      this.logger.error('Tracking history purge failed', error instanceof Error ? error.stack : String(error));
+    }
   }
 
   private async safeTick(): Promise<void> {
@@ -78,6 +86,9 @@ export class OperationsAutoRunService implements OnModuleInit, OnModuleDestroy {
       where: {
         status: ServiceAssignmentStatus.ASSIGNED,
         serviceRun: { is: null },
+        // Un bus en mantenimiento o un conductor dado de baja después de asignarlo no sale a ruta.
+        vehicle: { status: VehicleStatus.ACTIVE },
+        driver: { status: DriverStatus.ACTIVE },
         plannedStartAt: { lte: now, gte: new Date(now.getTime() - autoStartGraceMinutes * 60_000) },
       },
       select: { id: true, vehicleId: true },

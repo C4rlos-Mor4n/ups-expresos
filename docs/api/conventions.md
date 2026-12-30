@@ -63,6 +63,5 @@ PostgreSQL aislado ([`testing.md`](./testing.md)).
 
 ## Límite conocido
 
-El rol viaja en el access token (15 min por defecto): un cambio de rol o desactivación se refleja por completo al
-expirar el token. La desactivación sí se verifica en cada solicitud (`JwtStrategy`). Si se requiere revocación inmediata
-de rol, hay que revalidarlo en cada solicitud.
+Cerrar sesión revoca el refresh token, pero el access token ya emitido sigue siendo válido hasta que expira (15 min por
+defecto). El rol y la desactivación sí se verifican en cada solicitud (`JwtStrategy`).

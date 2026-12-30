@@ -2,8 +2,12 @@ import "reflect-metadata";
 import { Test, TestingModule } from "@nestjs/testing";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
-import { UnauthorizedException, BadRequestException } from "@nestjs/common";
-import { UserRole } from "@prisma/client";
+import {
+  UnauthorizedException,
+  BadRequestException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
+import { Prisma, UserRole } from "@prisma/client";
 import { AuthService } from "./auth.service";
 import { PrismaService } from "../../database/prisma.service";
 import { MailService } from "./mail/mail.service";
@@ -26,7 +30,7 @@ function buildAppConfig(overrides?: Partial<AppConfig>): AppConfig {
     auth: {
       devExposeOtp: false,
       allowedDomains: ["est.ups.edu.ec", "ups.edu.ec"],
-      superAdminEmails: ["super@admin.com", "carlitosmoran245@gmail.com"],
+      superAdminEmails: ["super@admin.com", "superadmin@example.com"],
     },
     cors: { origins: ["*"] },
     trustProxyHops: 0,
@@ -89,7 +93,7 @@ describe("AuthService", () => {
     mockOtpCreate = jest.fn();
     mockOtpUpdate = jest.fn();
     mockOtpUpsert = jest.fn();
-    mockOtpUpdateMany = jest.fn();
+    mockOtpUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
     mockOtpDeleteMany = jest.fn();
     mockSessionFindUnique = jest.fn();
     mockSessionCreate = jest.fn();
@@ -302,6 +306,32 @@ describe("AuthService", () => {
     });
   });
 
+  describe("requestCode failures", () => {
+    it("should answer 503 when the email cannot be delivered", async () => {
+      mockUserFindUnique.mockResolvedValue(null);
+      mockSendOtp.mockRejectedValue(new Error("SMTP timeout"));
+
+      await expect(
+        service.requestCode({ email: "user@ups.edu.ec" }),
+      ).rejects.toThrow(ServiceUnavailableException);
+    });
+
+    it("should retry once when two first logins race to create the account", async () => {
+      mockUserFindUnique.mockResolvedValue(null);
+      mockUserUpsert.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError("duplicate", {
+          code: "P2002",
+          clientVersion: "test",
+        }),
+      );
+
+      await expect(
+        service.requestCode({ email: "user@ups.edu.ec" }),
+      ).resolves.toEqual({ message: "Verification code sent" });
+      expect(mockSendOtp).toHaveBeenCalledTimes(1);
+    });
+  });
+
   // ─── verifyCode ────────────────────────────────────────────────
 
   describe("verifyCode", () => {
@@ -344,16 +374,39 @@ describe("AuthService", () => {
         usedAt: null,
         createdAt: new Date(),
       });
+      mockOtpUpdateMany.mockResolvedValue({ count: 1 });
 
       await expect(
         service.verifyCode({ email: "user@ups.edu.ec", code: "000000" }),
       ).rejects.toThrow("Invalid verification code");
 
-      expect(mockOtpUpdate).toHaveBeenCalledWith(
+      expect(mockOtpUpdateMany).toHaveBeenCalledWith(
         expect.objectContaining({
+          where: expect.objectContaining({ attempts: { lt: 3 } }),
           data: { attempts: { increment: 1 } },
         }),
       );
+    });
+
+    it("should not even compare the code when a concurrent request used the last attempt", async () => {
+      const crypto = require("node:crypto");
+      const codeHash = `salt:${crypto.scryptSync("123456", "salt", 32).toString("hex")}`;
+      mockOtpFindFirst.mockResolvedValue({
+        id: "otp-1",
+        email: "user@ups.edu.ec",
+        codeHash,
+        // Lectura desactualizada: otra solicitud agotó los intentos después de esta consulta.
+        attempts: 0,
+        expiresAt: new Date(Date.now() + 60000),
+        usedAt: null,
+        createdAt: new Date(),
+      });
+      mockOtpUpdateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.verifyCode({ email: "user@ups.edu.ec", code: "123456" }),
+      ).rejects.toThrow("Maximum verification attempts exceeded");
+      expect(mockSessionCreate).not.toHaveBeenCalled();
     });
 
     it("should accept correct code and create session with tokens", async () => {
@@ -408,7 +461,7 @@ describe("AuthService", () => {
       expect(result.user.id).toBe("user-1");
       expect(mockOtpUpdateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: "otp-1", usedAt: null },
+          where: { id: "otp-1", codeHash, usedAt: null },
           data: expect.objectContaining({ usedAt: expect.any(Date) }),
         }),
       );

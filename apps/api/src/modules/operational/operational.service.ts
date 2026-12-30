@@ -36,6 +36,8 @@ import {
   deriveScheduledDepartureState,
 } from "./operational-state.functions";
 
+import { suspendedDepartureWhere } from "./suspended-departure.functions";
+
 const assignmentInclude = {
   scheduledDeparture: {
     select: {
@@ -547,6 +549,12 @@ export class OperationalService {
         serviceLineId,
         serviceDate,
         ...(direction ? { direction } : {}),
+        NOT: {
+          OR: [
+            suspendedDepartureWhere(serviceDate, "IDA"),
+            suspendedDepartureWhere(serviceDate, "RETORNO"),
+          ],
+        },
       },
       orderBy: [{ scheduledTime: "asc" }, { id: "asc" }],
       include: {
@@ -729,9 +737,26 @@ export class OperationalService {
         },
       },
     });
-    if (!departure)
+    if (!departure || (await this.isSuspended(departure)))
       throw new NotFoundException("Scheduled departure not found");
     return this.mapStudentDeparture(departure);
+  }
+
+  /** Día sin servicio. Con una asignación activa no hace falta consultar: la salida se mantiene. */
+  async isSuspended(departure: {
+    id: string;
+    serviceDate: Date;
+    direction: "IDA" | "RETORNO";
+    serviceAssignments: unknown[];
+  }): Promise<boolean> {
+    if (departure.serviceAssignments.length > 0) return false;
+    const suspended = await this.prisma.scheduledDeparture.count({
+      where: {
+        id: departure.id,
+        ...suspendedDepartureWhere(departure.serviceDate, departure.direction),
+      },
+    });
+    return suspended > 0;
   }
 
   async getDriverAssignmentsToday(
@@ -882,24 +907,35 @@ export class OperationalService {
    * (las restricciones de solapamiento solo aplican a asignaciones ASSIGNED).
    */
   async cancelAssignment(assignmentId: string, actorId: string) {
-    const assignment = await this.prisma.serviceAssignment.findUnique({
-      where: { id: assignmentId },
-      include: assignmentInclude,
-    });
-    if (!assignment) throw new NotFoundException("Service assignment not found");
-    if (assignment.serviceRun) {
-      throw new ConflictException(
-        "ASSIGNMENT_ALREADY_STARTED: an assignment with a service run cannot be cancelled",
-      );
-    }
-    if (assignment.status === ServiceAssignmentStatus.CANCELLED) {
-      return this.mapAdminAssignment(assignment);
-    }
-    const updated = await this.prisma.serviceAssignment.update({
-      where: { id: assignmentId },
-      data: { status: ServiceAssignmentStatus.CANCELLED },
-      include: assignmentInclude,
-    });
+    const { assignment, changed } = await this.prisma.$transaction(
+      async (tx) => {
+        // Mismo bloqueo que el inicio del recorrido: si el conductor lo inicia a la vez, una de las dos
+        // operaciones espera y ve el resultado de la otra (nunca queda cancelada y en curso).
+        await this.lockOperationalResources(tx, [`assignment:${assignmentId}`]);
+        const current = await tx.serviceAssignment.findUnique({
+          where: { id: assignmentId },
+          include: assignmentInclude,
+        });
+        if (!current)
+          throw new NotFoundException("Service assignment not found");
+        if (current.serviceRun) {
+          throw new ConflictException(
+            "ASSIGNMENT_ALREADY_STARTED: an assignment with a service run cannot be cancelled",
+          );
+        }
+        if (current.status === ServiceAssignmentStatus.CANCELLED) {
+          return { assignment: current, changed: false };
+        }
+        const updated = await tx.serviceAssignment.update({
+          where: { id: assignmentId },
+          data: { status: ServiceAssignmentStatus.CANCELLED },
+          include: assignmentInclude,
+        });
+        return { assignment: updated, changed: true };
+      },
+    );
+    if (!changed) return this.mapAdminAssignment(assignment);
+
     await this.auditLogsService.logAction(
       actorId,
       "SERVICE_ASSIGNMENT_CANCEL",
@@ -907,7 +943,7 @@ export class OperationalService {
       assignmentId,
       { vehicleId: assignment.vehicleId, driverId: assignment.driverId },
     );
-    return this.mapAdminAssignment(updated);
+    return this.mapAdminAssignment(assignment);
   }
 
   /**

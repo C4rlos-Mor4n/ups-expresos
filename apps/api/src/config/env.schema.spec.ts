@@ -10,6 +10,8 @@ const base = {
 const production = {
   ...base,
   NODE_ENV: 'production',
+  JWT_ACCESS_SECRET: 'access-'.padEnd(40, 'a'),
+  JWT_REFRESH_SECRET: 'refresh-'.padEnd(40, 'r'),
   SMTP_HOST: 'smtp.example.com',
   SMTP_USER: 'user',
   SMTP_PASS: 'pass',
@@ -34,6 +36,7 @@ describe('envSchema', () => {
     expect(parsed.AUTH_DEV_EXPOSE_OTP).toBe(false);
     expect(parsed.SWAGGER_ENABLED).toBe(false);
     expect(parsed.TRUST_PROXY_HOPS).toBe(0);
+    expect(parsed.SCHEDULE_HORIZON_DAYS).toBe(30);
   });
 
   it('requires database, JWT secrets and allowed domains', () => {
@@ -66,6 +69,8 @@ describe('envSchema', () => {
     ['exposed dev OTP', { AUTH_DEV_EXPOSE_OTP: 'true' }],
     ['default access secret', { JWT_ACCESS_SECRET: 'change-me-access-secret' }],
     ['default refresh secret', { JWT_REFRESH_SECRET: 'change-me-refresh-secret' }],
+    ['short access secret', { JWT_ACCESS_SECRET: 'short-secret' }],
+    ['equal JWT secrets', { JWT_REFRESH_SECRET: production.JWT_ACCESS_SECRET }],
     ['missing SMTP host', { SMTP_HOST: undefined }],
     ['missing SMTP user', { SMTP_USER: undefined }],
     ['missing SMTP password', { SMTP_PASS: undefined }],

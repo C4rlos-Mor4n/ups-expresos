@@ -5,11 +5,12 @@ import {
   UnauthorizedException,
   NotFoundException,
   InternalServerErrorException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService, JwtSignOptions } from "@nestjs/jwt";
 import { PrismaService } from "../../database/prisma.service";
-import { User, UserRole } from "@prisma/client";
+import { Prisma, User, UserRole } from "@prisma/client";
 import * as crypto from "node:crypto";
 import { RequestCodeDto } from "./dto/request-code.dto";
 import { VerifyCodeDto } from "./dto/verify-code.dto";
@@ -70,40 +71,57 @@ export class AuthService {
       Date.now() + otpConfig.expiresMinutes * 60 * 1000,
     );
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.user.upsert({
-        where: { email },
-        update: {},
-        create: {
-          email,
-          role: authConfig.superAdminEmails.includes(email)
-            ? UserRole.SUPER_ADMIN
-            : UserRole.STUDENT,
-        },
-      });
+    const role = authConfig.superAdminEmails.includes(email)
+      ? UserRole.SUPER_ADMIN
+      : UserRole.STUDENT;
+    try {
+      await this.saveCode(email, role, codeHash, expiresAt);
+    } catch (error) {
+      // Doble pulsación en el primer ingreso: ambas solicitudes intentan crear la cuenta y una choca con
+      // la unicidad del correo. La fila ya existe, así que repetir solo actualiza el código.
+      if (
+        !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+        error.code !== "P2002"
+      )
+        throw error;
+      await this.saveCode(email, role, codeHash, expiresAt);
+    }
 
-      await tx.authVerificationCode.upsert({
-        where: { email },
-        update: {
-          codeHash,
-          expiresAt,
-          attempts: 0,
-          usedAt: null,
-        },
-        create: {
-          email,
-          codeHash,
-          expiresAt,
-        },
-      });
-    });
-
-    await this.mailService.sendOtp(email, code);
+    try {
+      await this.mailService.sendOtp(email, code);
+    } catch {
+      // MailService ya registró la causa.
+      throw new ServiceUnavailableException(
+        "No pudimos enviar el código de verificación. Intenta de nuevo en unos minutos.",
+      );
+    }
 
     return {
       message: "Verification code sent",
       ...(authConfig.devExposeOtp && { devCode: code }),
     };
+  }
+
+  /** Crea la cuenta si es el primer ingreso y reemplaza el código anterior (hay uno por correo). */
+  private async saveCode(
+    email: string,
+    role: UserRole,
+    codeHash: string,
+    expiresAt: Date,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.upsert({
+        where: { email },
+        update: {},
+        create: { email, role },
+      });
+
+      await tx.authVerificationCode.upsert({
+        where: { email },
+        update: { codeHash, expiresAt, attempts: 0, usedAt: null },
+        create: { email, codeHash, expiresAt },
+      });
+    });
   }
 
   async verifyCode(dto: VerifyCodeDto): Promise<AuthTokensDto> {
@@ -128,13 +146,22 @@ export class AuthService {
       throw new UnauthorizedException("Maximum verification attempts exceeded");
     }
 
-    const isValid = this.verifyOtpHash(dto.code, verification.codeHash);
+    // El intento se descuenta ANTES de comparar y de forma atómica: si se contara después, muchas
+    // solicitudes simultáneas leerían el mismo contador y probarían más códigos que OTP_MAX_ATTEMPTS.
+    const attempt = await this.prisma.authVerificationCode.updateMany({
+      where: {
+        id: verification.id,
+        codeHash: verification.codeHash,
+        usedAt: null,
+        attempts: { lt: otpConfig.maxAttempts },
+      },
+      data: { attempts: { increment: 1 } },
+    });
+    if (attempt.count !== 1) {
+      throw new UnauthorizedException("Maximum verification attempts exceeded");
+    }
 
-    if (!isValid) {
-      await this.prisma.authVerificationCode.update({
-        where: { id: verification.id },
-        data: { attempts: { increment: 1 } },
-      });
+    if (!this.verifyOtpHash(dto.code, verification.codeHash)) {
       throw new UnauthorizedException("Invalid verification code");
     }
 
@@ -150,7 +177,11 @@ export class AuthService {
 
     // Consumo atómico del código: solo una petición concurrente puede marcarlo como usado
     const markedUsed = await this.prisma.authVerificationCode.updateMany({
-      where: { id: verification.id, usedAt: null },
+      where: {
+        id: verification.id,
+        codeHash: verification.codeHash,
+        usedAt: null,
+      },
       data: { usedAt: new Date() },
     });
 

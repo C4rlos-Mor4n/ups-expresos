@@ -28,6 +28,22 @@ import {
 /** Máximo de reportes por POST (Hunter envía uno por evento; se toleran lotes pequeños). */
 const MAX_REPORTS_PER_REQUEST = 50;
 
+/**
+ * Cuerpos rechazados que se registran por minuto. Si Hunter cambia el contrato, TODA la flota empieza a
+ * recibir 400: unos pocos ejemplos bastan para ajustarlo y el resto solo llenaría el disco de logs.
+ */
+const MAX_REJECTED_BODIES_PER_MINUTE = 10;
+
+/** Una sola línea imprimible: un cuerpo con saltos de línea no puede simular otras entradas del log. */
+function forLog(value: string, max: number): string {
+  return value.slice(0, max).replace(/[\u0000-\u001f\u007f]+/g, ' ');
+}
+
+/** `::ffff:1.2.3.4` (conexión IPv4 sobre un socket dual) → `1.2.3.4`, como se escribe en la lista. */
+function plainIp(ip: string | undefined): string {
+  return (ip ?? '').toLowerCase().replace(/^::ffff:/, '');
+}
+
 function safeEqual(a: string, b: string): boolean {
   const left = Buffer.from(a);
   const right = Buffer.from(b);
@@ -61,6 +77,7 @@ function presentedApiKey(request: Request): string | null {
 @Controller('integrations/hunter/dataforward')
 export class HunterWebhookController {
   private readonly logger = new Logger(HunterWebhookController.name);
+  private rejectedWindow = { startedAt: 0, count: 0 };
 
   constructor(private readonly tracking: TrackingService) {}
 
@@ -88,7 +105,7 @@ export class HunterWebhookController {
       this.logger.error('Hunter webhook llamado pero HUNTER_WEBHOOK_TOKEN no está configurado (503)');
       throw new ServiceUnavailableException('Hunter integration is not configured');
     }
-    if (hunterAllowedIps.length > 0 && !hunterAllowedIps.includes((request.ip ?? '').toLowerCase())) {
+    if (hunterAllowedIps.length > 0 && !hunterAllowedIps.map(plainIp).includes(plainIp(request.ip))) {
       this.logger.warn(`Rejected Hunter webhook from non-allowed IP ${request.ip}`);
       throw new ForbiddenException('Source IP not allowed');
     }
@@ -100,6 +117,24 @@ export class HunterWebhookController {
       );
       throw new UnauthorizedException('Invalid API key');
     }
+  }
+
+  /** Deja una muestra (recortada) de los cuerpos rechazados para poder ajustar el contrato con Hunter. */
+  private logRejectedBody(request: Request, body: unknown, reason: string): void {
+    const now = Date.now();
+    if (now - this.rejectedWindow.startedAt >= 60_000) {
+      const omitted = this.rejectedWindow.count - MAX_REJECTED_BODIES_PER_MINUTE;
+      if (omitted > 0) this.logger.warn(`Rejected Hunter payloads (400): ${omitted} más sin detallar`);
+      this.rejectedWindow = { startedAt: now, count: 0 };
+    }
+    this.rejectedWindow.count += 1;
+    if (this.rejectedWindow.count > MAX_REJECTED_BODIES_PER_MINUTE) return;
+
+    // La API key viaja en cabecera o en la URL, nunca en el cuerpo.
+    const raw = typeof body === 'string' ? body : (JSON.stringify(body) ?? '');
+    this.logger.warn(
+      `Rejected Hunter payload (400) ip=${request.ip} ${request.path} content-type=${forLog(request.headers['content-type'] ?? 'ausente', 100)}: ${forLog(reason, 300)} | cuerpo=${forLog(raw, 1000)}`,
+    );
   }
 
   private async receive(request: Request, body: unknown, kind?: HunterKind) {
@@ -114,17 +149,7 @@ export class HunterWebhookController {
       reports = items.map((item) => normalizeHunterPayload(item, kind));
     } catch (error) {
       if (error instanceof HunterPayloadError) {
-        // Se registra el cuerpo recibido (recortado) para poder ajustar el contrato con Hunter.
-        // La API key viaja en cabecera o en la URL, nunca en el cuerpo.
-        let raw: string;
-        try {
-          raw = typeof body === 'string' ? body : JSON.stringify(body);
-        } catch {
-          raw = '[no serializable]';
-        }
-        this.logger.warn(
-          `Rejected Hunter payload (400) ip=${request.ip} ${request.path} content-type=${request.headers['content-type'] ?? 'ausente'}: ${error.message} | cuerpo=${(raw ?? '').slice(0, 1000)}`,
-        );
+        this.logRejectedBody(request, body, error.message);
         throw new BadRequestException(error.message);
       }
       throw error;

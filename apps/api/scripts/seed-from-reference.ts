@@ -12,6 +12,7 @@ import {
 import { PrismaService } from '../src/database/prisma.service';
 import { CalendarRepository } from '../src/modules/calendar/calendar.repository';
 import { CalendarResolverService } from '../src/modules/calendar/calendar-resolver.service';
+import { renewalYearEnd } from '../src/modules/calendar/schedule-dates.functions';
 import { ScheduledDepartureMaterializerService } from '../src/modules/calendar/scheduled-departure-materializer.service';
 import { ScheduledDepartureRepository } from '../src/modules/calendar/scheduled-departure.repository';
 
@@ -378,9 +379,10 @@ export const seedReferenceDataset = async (
     const calendar = await prisma.serviceCalendar.create({
       data: {
         serviceLineId,
-        name: `${line.name} - QA showcase 2026`,
+        name: `${line.name} - Horario regular`,
         validFrom: fromDate,
-        validUntil: databaseDate('2026-12-31'),
+        // Fin de año del rango pedido; después lo extiende la renovación automática.
+        validUntil: databaseDate(renewalYearEnd(options.toDate)),
         timezone: dataset.timezone,
         status: SchedulePublicationStatus.PUBLISHED,
       },

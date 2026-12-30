@@ -15,18 +15,18 @@ Plantillas: [`apps/api/.env.example`](../../apps/api/.env.example) (desarrollo) 
 | `PORT` | No | `3000` | Puerto HTTP. |
 | `APP_NAME` | No | `UPS GO API` | Nombre de la aplicación. |
 | `DATABASE_URL` | **Sí** | — | URL de PostgreSQL (`...?schema=public`). |
-| `JWT_ACCESS_SECRET` | **Sí** | — | Secreto del access token. |
-| `JWT_REFRESH_SECRET` | **Sí** | — | Secreto del refresh token. Distinto del anterior. |
+| `JWT_ACCESS_SECRET` | **Sí** | — | Secreto del access token. En producción, mínimo 32 caracteres. |
+| `JWT_REFRESH_SECRET` | **Sí** | — | Secreto del refresh token. En producción, mínimo 32 caracteres y distinto del anterior. |
 | `JWT_ACCESS_EXPIRES_IN` | No | `15m` | Vigencia del access token. |
 | `JWT_REFRESH_EXPIRES_IN` | No | `7d` | Vigencia del refresh token. |
 | `OTP_EXPIRES_MINUTES` | No | `10` | Vigencia del código OTP. |
 | `OTP_MAX_ATTEMPTS` | No | `5` | Intentos permitidos por código. |
 | `AUTH_DEV_EXPOSE_OTP` | No | `false` | Devuelve el OTP en `request-code`. **Prohibido en producción.** |
 | `ALLOWED_EMAIL_DOMAINS` | **Sí** | — | Dominios que pueden auto-registrarse como `STUDENT` (coma). Fuente de verdad. |
-| `SUPER_ADMIN_EMAILS` | No | vacío | Correos que reciben `SUPER_ADMIN` al iniciar sesión y con `prisma:seed`. |
+| `SUPER_ADMIN_EMAILS` | No | vacío | Correos que reciben `SUPER_ADMIN` al crearse su cuenta (primer ingreso). Si la cuenta ya existía con otro rol, no cambia al iniciar sesión: ejecuta `prisma:seed`. |
 | `CORS_ORIGINS` | No | `http://localhost:3000` | Orígenes de navegador permitidos (coma). La app móvil no usa CORS. |
-| `TRUST_PROXY_HOPS` | No | `0` | Saltos de proxy confiables para identificar la IP del cliente. Con un reverse proxy: `1`. |
-| `THROTTLE_TTL` / `THROTTLE_LIMIT` | No | `60000` / `60` | Ventana (ms) y límite global de rate limiting. |
+| `TRUST_PROXY_HOPS` | No | `0` | Saltos de proxy confiables para identificar la IP del cliente. Cuenta todos los que hay delante de la API: Traefik o ngrok + gateway = `2`. Si es menor al real, todos los clientes comparten la IP del proxy y sus límites; si es mayor, un cliente puede falsificar su IP. |
+| `THROTTLE_TTL` / `THROTTLE_LIMIT` | No | `60000` / `60` | Ventana (ms) y límite por usuario y ruta (por IP sin sesión). Ver [`README.md`](./README.md#límite-de-solicitudes). |
 | `SWAGGER_ENABLED` | No | `false` | Publica Swagger UI. |
 | `HUNTER_WEBHOOK_TOKEN` | No | vacío | API key (≥ 24) del webhook Hunter, enviada en `X-API-Key`. Vacío = webhook deshabilitado (503). |
 | `HUNTER_ALLOWED_IPS` | No | vacío | IPs de origen permitidas para el webhook (coma). |
@@ -43,7 +43,7 @@ Plantillas: [`apps/api/.env.example`](../../apps/api/.env.example) (desarrollo) 
 Con `NODE_ENV=production` el arranque falla si:
 
 - `AUTH_DEV_EXPOSE_OTP=true`.
-- `JWT_ACCESS_SECRET` o `JWT_REFRESH_SECRET` empiezan con `change-me`.
+- `JWT_ACCESS_SECRET` o `JWT_REFRESH_SECRET` empiezan con `change-me`, tienen menos de 32 caracteres o son iguales.
 - Falta `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` o `SMTP_FROM`.
 
 ## Variables solo para QA / pruebas

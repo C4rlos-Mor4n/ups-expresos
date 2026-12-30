@@ -17,7 +17,7 @@ Sin esas variables el comando falla sin mensaje claro.
 ## Base de referencia
 
 Tras el panel administrativo: API con 32 suites unitarias y de integración (238 pruebas con todas las `RUN_*`),
-E2E con 5 suites (34 pruebas: auth, flujo del conductor, tracking Hunter, panel admin y más); panel web con
+E2E con 6 suites (42 pruebas: auth, seguridad, flujo del conductor, tracking Hunter, panel admin y más); panel web con
 vitest (4 pruebas) + `next build`; app móvil con 14 suites (82 pruebas).
 
 ## API

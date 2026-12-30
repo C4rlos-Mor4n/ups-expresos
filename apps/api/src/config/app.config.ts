@@ -46,6 +46,8 @@ export interface AppConfig {
     autoRun: 'off' | 'schedule' | 'schedule_with_gps';
     autoStartGraceMinutes: number;
     autoFinishAfterMinutes: number;
+    /** Días de salidas generados por adelantado; 0 o ausente = mantenimiento desactivado. */
+    scheduleHorizonDays?: number;
   };
   smtp: {
     host?: string;
@@ -105,6 +107,7 @@ export const appConfig = registerAs<AppConfig>('app', () => {
       autoRun: parsed.OPERATIONS_AUTO_RUN,
       autoStartGraceMinutes: parsed.OPERATIONS_AUTO_START_GRACE_MINUTES,
       autoFinishAfterMinutes: parsed.OPERATIONS_AUTO_FINISH_AFTER_MINUTES,
+      scheduleHorizonDays: parsed.SCHEDULE_HORIZON_DAYS,
     },
     smtp: {
       host: parsed.SMTP_HOST,

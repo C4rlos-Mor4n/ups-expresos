@@ -96,6 +96,12 @@ jobs:
           TZ: America/Guayaquil
         run: pnpm test:scheduled-departure-materializer:integration
 
+      - name: Schedule maintenance PostgreSQL integration
+        env:
+          RUN_SCHEDULE_MAINTENANCE_INTEGRATION: "true"
+          TZ: America/Guayaquil
+        run: pnpm exec jest --runInBand --runTestsByPath src/modules/calendar/schedule-maintenance.integration.spec.ts
+
       - name: Phase 6 operational PostgreSQL integration
         env:
           RUN_PHASE_6_OPERATIONAL_INTEGRATION: "true"
@@ -107,6 +113,22 @@ jobs:
           RUN_PHASE_6_API_INTEGRATION: "true"
           TZ: America/Guayaquil
         run: pnpm test:phase6:api-integration
+
+      - name: Auth and admin schedule PostgreSQL integration
+        env:
+          RUN_ADMIN_SCHEDULE_INTEGRATION: "true"
+          RUN_AUTH_INTEGRATION: "true"
+          TZ: America/Guayaquil
+        run: >-
+          pnpm exec jest --runInBand --runTestsByPath
+          src/modules/calendar/admin-schedule.integration.spec.ts
+          src/modules/auth/auth-roles-demo.integration.spec.ts
+
+      - name: End-to-end tests
+        env:
+          AUTH_DEV_EXPOSE_OTP: "true"
+          TZ: America/Guayaquil
+        run: pnpm exec jest --config ./test/jest-e2e.json --runInBand
 
       - name: Lint
         run: pnpm lint

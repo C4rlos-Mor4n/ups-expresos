@@ -1,6 +1,5 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query, HttpCode, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiCreatedResponse, ApiOkResponse, ApiParam, ApiBody, ApiBearerAuth, ApiUnauthorizedResponse, ApiForbiddenResponse, ApiNotFoundResponse, ApiBadRequestResponse, ApiConflictResponse } from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -16,7 +15,6 @@ import { LinkDriverAccountDto } from './dto/link-driver-account.dto';
 @ApiTags('Admin Drivers')
 @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
 @Controller('admin/drivers')
-@SkipThrottle({ auth: true })
 export class DriversController {
   constructor(private readonly driversService: DriversService) {}
 
@@ -52,7 +50,7 @@ export class DriversController {
   @ApiNotFoundResponse({ description: 'Driver not found' })
   @ApiUnauthorizedResponse({ description: 'Unauthorized' })
   @ApiForbiddenResponse({ description: 'Forbidden' })
-  findOne(@Param('id') id: string): Promise<DriverResponseDto> {
+  findOne(@Param('id', ParseUUIDPipe) id: string): Promise<DriverResponseDto> {
     return this.driversService.findOne(id);
   }
 
@@ -66,7 +64,7 @@ export class DriversController {
   @ApiUnauthorizedResponse({ description: 'Unauthorized' })
   @ApiForbiddenResponse({ description: 'Forbidden' })
   update(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateDriverDto,
     @CurrentUser('sub') actorId: string,
   ): Promise<DriverResponseDto> {
@@ -81,7 +79,7 @@ export class DriversController {
   @ApiUnauthorizedResponse({ description: 'Unauthorized' })
   @ApiForbiddenResponse({ description: 'Forbidden' })
   remove(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser('sub') actorId: string,
   ): Promise<DriverResponseDto> {
     return this.driversService.remove(id, actorId);

@@ -61,6 +61,10 @@ export const HUNTER_ALLOWED_FIELDS = new Set([
 export const MAX_CLOCK_SKEW_MS = 10 * 60_000;
 export const MAX_REPORT_AGE_MS = 7 * 86_400_000;
 
+/** Límites de las columnas: un valor imposible es un 400, no un error de la base (500 → reintentos). */
+const MAX_INT4 = 2_147_483_647;
+const MAX_SPEED_MPH = 1_000;
+
 function assertOnlyKnownFields(body: Record<string, unknown>): void {
   const unknown = Object.keys(body).filter((key) => !HUNTER_ALLOWED_FIELDS.has(key));
   if (unknown.length > 0) {
@@ -72,7 +76,10 @@ function assertOnlyKnownFields(body: Record<string, unknown>): void {
       typeof value === 'number' ||
       typeof value === 'boolean' ||
       (typeof value === 'string' && value.length <= 300);
-    if (!ok) throw new HunterPayloadError(`${key} has an invalid value`);
+    // PostgreSQL no admite el carácter NUL ni en texto ni en JSON.
+    if (!ok || (typeof value === 'string' && value.includes('\u0000'))) {
+      throw new HunterPayloadError(`${key} has an invalid value`);
+    }
   }
 }
 
@@ -120,7 +127,9 @@ function num(body: Record<string, unknown>, key: string, required = false): numb
 
 function int(body: Record<string, unknown>, key: string, required = false): number | null {
   const value = num(body, key, required);
-  return value === null ? null : Math.round(value);
+  if (value === null) return null;
+  if (Math.abs(value) > MAX_INT4) throw new HunterPayloadError(`${key} out of range`);
+  return Math.round(value);
 }
 
 function text(body: Record<string, unknown>, key: string): string | null {
@@ -169,6 +178,7 @@ export function normalizeHunterPayload(
 
   const speedMph = num(body, 'Velocidad', true)!;
   if (speedMph < 0) throw new HunterPayloadError('Velocidad must be >= 0');
+  if (speedMph > MAX_SPEED_MPH) throw new HunterPayloadError('Velocidad out of range');
 
   const rumbo = int(body, 'Rumbo');
   const heading = rumbo === null || rumbo <= 0 ? null : rumbo % 360;

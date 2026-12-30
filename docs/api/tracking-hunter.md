@@ -37,11 +37,13 @@ Código: `apps/api/src/modules/tracking/`. Migración: `20261015050017_add_vehic
   una URL. Sin API key configurada el endpoint responde **503**.
 - **Solo lo que Hunter documenta**: cualquier campo fuera de la lista del PDF (evento, alerta y CAN), objetos o
   listas anidadas, textos de más de 300 caracteres, coordenadas fuera de rango, `FechaHora` futura (> 10 min) o de hace
-  más de 7 días → **400** y no se guarda nada. Máximo 50 reportes por POST y cuerpo ≤ 256 KB.
+  más de 7 días, velocidad o enteros imposibles → **400** y no se guarda nada (un reporte inválido rechaza el lote
+  completo). Máximo 50 reportes por POST; cuerpo ≤ 100 KB en JSON o 256 KB en `text/*` (más → **413**).
+- Los cuerpos rechazados se registran recortados, como máximo 10 por minuto; del resto solo se registra cuántos fueron.
 - **IP allowlist** opcional: `HUNTER_ALLOWED_IPS` (con gateway + ngrok, `TRUST_PROXY_HOPS=2`).
 - Límite propio de 1200 solicitudes/min (toda la flota llega desde Hunter); no usa JWT de usuarios.
 - Acepta `application/json` y también `text/*` (por si Hunter no envía `Content-Type`), un objeto o una lista
-  (máx. 200 por POST).
+  (máx. 50 por POST).
 - Respuestas: `200 {"received","accepted","duplicates"}` · `400` payload inválido (no reintentar) ·
   `401` API key inválida · `403` IP no permitida · `503` integración no configurada.
 
@@ -131,6 +133,7 @@ segundos. La línea entre paradas es **referencial** (no hay geometría de calle
 | `schedule` | A la hora planificada (hasta `OPERATIONS_AUTO_START_GRACE_MINUTES` después), aunque no haya GPS. | Sí. |
 | `schedule_with_gps` | A la hora planificada **solo si** el GPS del bus está `LIVE` y con ignición encendida o en movimiento (≥ 5 km/h). | Sí. |
 
+- Nunca se inicia solo un recorrido cuyo bus o conductor ya no está activo.
 - El cierre automático completa los recorridos que siguen abiertos `OPERATIONS_AUTO_FINISH_AFTER_MINUTES`
   después de su fin planificado (evita recorridos "olvidados").
 - El conductor siempre puede iniciar antes o finalizar él mismo; el sistema respeta los mismos bloqueos

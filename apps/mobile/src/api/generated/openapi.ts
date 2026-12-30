@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Basic health check */
+        /** Service health check (includes the database) */
         get: operations["HealthController_check"];
         put?: never;
         post?: never;
@@ -289,6 +289,23 @@ export interface paths {
         patch: operations["AdminScheduleController_updateCalendar"];
         trace?: never;
     };
+    "/admin/schedules/calendars/{id}/validity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change automatic renewal or extend the validity of a calendar */
+        patch: operations["AdminScheduleController_updateCalendarValidity"];
+        trace?: never;
+    };
     "/admin/schedules/calendars/{id}/publish": {
         parameters: {
             query?: never;
@@ -542,6 +559,23 @@ export interface paths {
         put?: never;
         /** Cancel a service exception */
         post: operations["AdminScheduleController_cancelException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/schedules/holidays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register and publish a day without service for one line or for every active line */
+        post: operations["AdminScheduleController_registerHoliday"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1405,6 +1439,7 @@ export interface components {
             timezone: string;
             /** @enum {string} */
             status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+            autoRenew: boolean;
             patternCount: number;
             scheduleTimeCount: number;
             /** Format: date-time */
@@ -1456,6 +1491,23 @@ export interface components {
             days: ("MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY")[];
             times: components["schemas"]["AdminScheduleTimeDto"][];
         };
+        AdminRetainedDepartureDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            serviceDate: string;
+            scheduledTime: string;
+            /** @enum {string} */
+            direction: "IDA" | "RETORNO";
+        };
+        AdminDepartureReconciliationDto: {
+            /** @description Salidas sin asignaciones retiradas */
+            removed: number;
+            /** @description Salidas creadas según el horario vigente */
+            created: number;
+            /** @description Salidas fuera del horario vigente que se conservan porque tienen asignaciones */
+            retained: components["schemas"]["AdminRetainedDepartureDto"][];
+        };
         AdminServiceExceptionDto: {
             /** Format: uuid */
             id: string;
@@ -1470,6 +1522,8 @@ export interface components {
             /** @enum {string} */
             status: "DRAFT" | "PUBLISHED" | "CANCELLED";
             description: string;
+            /** @description Ajuste de las salidas ya generadas; solo al publicar o cancelar */
+            departures?: components["schemas"]["AdminDepartureReconciliationDto"];
         };
         AdminCalendarDetailDto: {
             /** Format: uuid */
@@ -1483,6 +1537,7 @@ export interface components {
             timezone: string;
             /** @enum {string} */
             status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+            autoRenew: boolean;
             patternCount: number;
             scheduleTimeCount: number;
             /** Format: date-time */
@@ -1491,6 +1546,8 @@ export interface components {
             updatedAt: string;
             patterns: components["schemas"]["AdminSchedulePatternDto"][];
             exceptions: components["schemas"]["AdminServiceExceptionDto"][];
+            /** @description Ajuste de las salidas ya generadas; solo al publicar, archivar o extender */
+            departures?: components["schemas"]["AdminDepartureReconciliationDto"];
         };
         CreateAdminCalendarDto: {
             /** Format: uuid */
@@ -1503,6 +1560,11 @@ export interface components {
             validUntil: string;
             /** @default America/Guayaquil */
             timezone: string;
+            /**
+             * @description Extiende la vigencia automáticamente al acercarse validUntil
+             * @default true
+             */
+            autoRenew: boolean;
         };
         UpdateAdminCalendarDto: {
             name?: string;
@@ -1511,6 +1573,15 @@ export interface components {
             /** Format: date */
             validUntil?: string;
             timezone?: string;
+        };
+        UpdateCalendarValidityDto: {
+            /** @description Activa o desactiva la renovación automática */
+            autoRenew?: boolean;
+            /**
+             * Format: date
+             * @description Nueva fecha de fin; debe ser posterior a la actual
+             */
+            validUntil?: string;
         };
         CreateAdminPatternDto: {
             /** @enum {string} */
@@ -1577,6 +1648,36 @@ export interface components {
             /** @enum {string} */
             effect?: "NO_SERVICE" | "REPLACE_TIMES" | "ADD_TIMES";
             description?: string;
+        };
+        RegisterHolidayDto: {
+            /**
+             * Format: date
+             * @description Día sin servicio; hoy o posterior
+             */
+            serviceDate: string;
+            /** @example Feriado local */
+            description: string;
+            /**
+             * @default HOLIDAY
+             * @enum {string}
+             */
+            reason: "HOLIDAY" | "VACATION" | "EXAM_PERIOD";
+            /**
+             * Format: uuid
+             * @description Sin valor aplica a todas las líneas activas
+             */
+            serviceLineId?: string;
+        };
+        AdminHolidayLineResultDto: {
+            serviceLine: components["schemas"]["AdminCalendarServiceLineDto"];
+            /** @enum {string} */
+            status: "REGISTERED" | "ALREADY_REGISTERED" | "NO_PUBLISHED_CALENDAR" | "CONFLICTING_EXCEPTION";
+            departures?: components["schemas"]["AdminDepartureReconciliationDto"];
+        };
+        AdminHolidayResponseDto: {
+            /** Format: date */
+            serviceDate: string;
+            lines: components["schemas"]["AdminHolidayLineResultDto"][];
         };
         AdminTimetableRowDto: {
             /** Format: uuid */
@@ -2283,6 +2384,13 @@ export interface operations {
                     "application/json": components["schemas"]["HealthResponseDto"];
                 };
             };
+            /** @description Database connection is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     HealthController_checkDb: {
@@ -2381,6 +2489,13 @@ export interface operations {
             };
             /** @description Invalid or expired code */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many attempts. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3422,6 +3537,31 @@ export interface operations {
             };
         };
     };
+    AdminScheduleController_updateCalendarValidity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCalendarValidityDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCalendarDetailDto"];
+                };
+            };
+        };
+    };
     AdminScheduleController_publishCalendar: {
         parameters: {
             query?: never;
@@ -3857,6 +3997,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminServiceExceptionDto"];
+                };
+            };
+        };
+    };
+    AdminScheduleController_registerHoliday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterHolidayDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminHolidayResponseDto"];
                 };
             };
         };

@@ -7,13 +7,18 @@ import {
 import { Prisma, Direction, SchedulePatternType, SchedulePublicationStatus, ServiceExceptionEffect, ServiceExceptionReason, ServiceExceptionStatus, Weekday } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
-import { CalendarResolverService } from './calendar-resolver.service';
+import { guayaquilToday } from '../operational/operational-time.functions';
+import { DepartureReconcilerService, DepartureReconciliation } from './departure-reconciler.service';
+import { shiftCivilDate } from './schedule-dates.functions';
+import { lockLineCalendars } from './schedule-maintenance.service';
 import { ScheduledDepartureMaterializerService } from './scheduled-departure-materializer.service';
 import { MaterializerInputError } from './scheduled-departure-materializer.errors';
 import {
   AdminCalendarDetailDto,
   AdminCalendarListItemDto,
   AdminCalendarListQueryDto,
+  AdminHolidayLineResultDto,
+  AdminHolidayResponseDto,
   AdminJourneyTemplateDto,
   AdminMaterializationResponseDto,
   AdminSchedulePatternDto,
@@ -26,11 +31,14 @@ import {
   CreateJourneyTemplateDto,
   CreateScheduleTimeDto,
   CreateServiceExceptionDto,
+  HolidayLineStatus,
   MaterializeAdminSchedulesDto,
+  RegisterHolidayDto,
   ReplaceJourneyStopTimesDto,
   ReplacePatternDaysDto,
   UpdateAdminCalendarDto,
   UpdateAdminPatternDto,
+  UpdateCalendarValidityDto,
   UpdateJourneyTemplateDto,
   UpdateScheduleTimeDto,
   UpdateServiceExceptionDto,
@@ -114,6 +122,9 @@ const assertDateRange = (from: string, until: string): void => {
   if (end < start) throw new BadRequestException('validUntil must not be before validFrom');
 };
 
+const calendarOverlap = (other: { name: string; validFrom: Date }): ConflictException =>
+  new ConflictException(`CALENDAR_OVERLAP: "${other.name}" is already published from ${isoDate(other.validFrom)}`);
+
 const issue = (code: string, message: string, details?: Record<string, string>) => ({ code, message, details });
 
 @Injectable()
@@ -121,8 +132,8 @@ export class AdminScheduleService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogsService: AuditLogsService,
-    private readonly calendarResolver: CalendarResolverService,
     private readonly materializer: ScheduledDepartureMaterializerService,
+    private readonly reconciler: DepartureReconcilerService,
   ) {}
 
   async listCalendars(query: AdminCalendarListQueryDto): Promise<AdminCalendarListItemDto[]> {
@@ -145,6 +156,7 @@ export class AdminScheduleService {
       validUntil: isoDate(calendar.validUntil),
       timezone: calendar.timezone,
       status: calendar.status,
+      autoRenew: calendar.autoRenew,
       patternCount: calendar.patterns.length,
       scheduleTimeCount: calendar.patterns.reduce((total, pattern) => total + pattern.times.length, 0),
       createdAt: calendar.createdAt,
@@ -172,6 +184,7 @@ export class AdminScheduleService {
           validFrom: toCivilDate(dto.validFrom),
           validUntil: toCivilDate(dto.validUntil),
           timezone,
+          autoRenew: dto.autoRenew ?? true,
           status: SchedulePublicationStatus.DRAFT,
         },
         include: calendarInclude,
@@ -218,12 +231,56 @@ export class AdminScheduleService {
     if (issues.length > 0) {
       throw new BadRequestException({ code: 'SCHEDULE_CONFIGURATION_INCOMPLETE', issues });
     }
-    const published = await this.prisma.$transaction(async (tx) => {
+    const { published, trimmed } = await this.prisma.$transaction(async (tx) => {
+      await lockLineCalendars(tx, calendar.serviceLineId);
+      const trimmed = await this.trimPredecessors(tx, calendar);
       await tx.schedulePattern.updateMany({ where: { serviceCalendarId: id, exceptionId: null }, data: { status: SchedulePublicationStatus.PUBLISHED } });
-      return tx.serviceCalendar.update({ where: { id }, data: { status: SchedulePublicationStatus.PUBLISHED }, include: calendarInclude });
+      const published = await tx.serviceCalendar.update({ where: { id }, data: { status: SchedulePublicationStatus.PUBLISHED }, include: calendarInclude });
+      return { published, trimmed };
     });
     await this.auditLogsService.logAction(actorId, 'PUBLISH', 'ServiceCalendar', id);
-    return this.mapCalendar(published);
+    for (const change of trimmed) {
+      await this.auditLogsService.logAction(actorId, 'TRIM_VALIDITY', 'ServiceCalendar', change.id, { previousValidUntil: change.from, validUntil: change.to, successorId: id });
+    }
+    const departures = await this.reconciler.reconcile({ serviceLineId: calendar.serviceLineId });
+    return { ...this.mapCalendar(published), departures };
+  }
+
+  /** Renovación automática y extensión manual: lo único editable en un calendario PUBLISHED. */
+  async updateCalendarValidity(id: string, dto: UpdateCalendarValidityDto, actorId: string): Promise<AdminCalendarDetailDto> {
+    const { autoRenew, validUntil } = dto;
+    if (autoRenew === undefined && validUntil === undefined) throw new BadRequestException('autoRenew or validUntil is required');
+    const { serviceLineId } = await this.getCalendarGraph(id);
+    const { updated, previous } = await this.prisma.$transaction(async (tx) => {
+      await lockLineCalendars(tx, serviceLineId);
+      const current = await tx.serviceCalendar.findUniqueOrThrow({ where: { id } });
+      if (current.status === SchedulePublicationStatus.ARCHIVED) throw new ConflictException('Archived calendars are immutable');
+      if (validUntil !== undefined) {
+        if (current.status !== SchedulePublicationStatus.PUBLISHED) throw new ConflictException('Only PUBLISHED calendars can be extended; edit the DRAFT instead');
+        const until = toCivilDate(validUntil);
+        if (until <= current.validUntil) throw new BadRequestException('validUntil must be after the current validUntil');
+        const overlapping = await tx.serviceCalendar.findFirst({
+          where: { id: { not: id }, serviceLineId, status: SchedulePublicationStatus.PUBLISHED, validFrom: { lte: until }, validUntil: { gt: current.validUntil } },
+          select: { name: true, validFrom: true },
+        });
+        if (overlapping) throw calendarOverlap(overlapping);
+      }
+      const updated = await tx.serviceCalendar.update({
+        where: { id },
+        data: { ...(autoRenew !== undefined ? { autoRenew } : {}), ...(validUntil !== undefined ? { validUntil: toCivilDate(validUntil) } : {}) },
+        include: calendarInclude,
+      });
+      return { updated, previous: current };
+    });
+    await this.auditLogsService.logAction(actorId, 'UPDATE_VALIDITY', 'ServiceCalendar', id, {
+      previousAutoRenew: previous.autoRenew,
+      autoRenew: updated.autoRenew,
+      previousValidUntil: isoDate(previous.validUntil),
+      validUntil: isoDate(updated.validUntil),
+    });
+    if (validUntil === undefined) return this.mapCalendar(updated);
+    const departures = await this.reconciler.reconcile({ serviceLineId });
+    return { ...this.mapCalendar(updated), departures };
   }
 
   async archiveCalendar(id: string, actorId: string): Promise<AdminCalendarDetailDto> {
@@ -235,7 +292,9 @@ export class AdminScheduleService {
       include: calendarInclude,
     });
     await this.auditLogsService.logAction(actorId, 'ARCHIVE', 'ServiceCalendar', id);
-    return this.mapCalendar(archived);
+    if (calendar.status !== SchedulePublicationStatus.PUBLISHED) return this.mapCalendar(archived);
+    const departures = await this.reconciler.reconcile({ serviceLineId: calendar.serviceLineId });
+    return { ...this.mapCalendar(archived), departures };
   }
 
   async createPattern(calendarId: string, dto: CreateAdminPatternDto, actorId: string, exceptionId?: string): Promise<AdminSchedulePatternDto> {
@@ -463,16 +522,104 @@ export class AdminScheduleService {
     const published = await this.prisma.$transaction(async (tx) => {
       await tx.schedulePattern.updateMany({ where: { exceptionId: id }, data: { status: SchedulePublicationStatus.PUBLISHED } });
       return tx.serviceException.update({ where: { id }, data: { status: ServiceExceptionStatus.PUBLISHED } });
-    });
+    }).catch(toPrismaError);
     await this.auditLogsService.logAction(actorId, 'PUBLISH', 'ServiceException', id);
-    return this.mapException(published);
+    return { ...this.mapException(published), departures: await this.reconcileDate(calendar.serviceLineId, published.serviceDate) };
   }
 
   async cancelException(id: string, actorId: string): Promise<AdminServiceExceptionDto> {
-    await this.getException(id);
-    const updated = await this.prisma.serviceException.update({ where: { id }, data: { status: ServiceExceptionStatus.CANCELLED } });
+    const exception = await this.getException(id);
+    const updated = await this.prisma.serviceException.update({
+      where: { id },
+      data: { status: ServiceExceptionStatus.CANCELLED },
+      include: { serviceCalendar: { select: { serviceLineId: true } } },
+    });
     await this.auditLogsService.logAction(actorId, 'CANCEL', 'ServiceException', id);
-    return this.mapException(updated);
+    if (exception.status !== ServiceExceptionStatus.PUBLISHED) return this.mapException(updated);
+    return { ...this.mapException(updated), departures: await this.reconcileDate(updated.serviceCalendar.serviceLineId, updated.serviceDate) };
+  }
+
+  /** Crea y publica un día sin servicio en una línea o en todas las activas. Repetirlo es seguro. */
+  async registerHoliday(dto: RegisterHolidayDto, actorId: string): Promise<AdminHolidayResponseDto> {
+    const serviceDate = toCivilDate(dto.serviceDate);
+    if (dto.serviceDate < guayaquilToday()) throw new BadRequestException('serviceDate must not be in the past');
+    const serviceLines = await this.prisma.serviceLine.findMany({
+      where: { isActive: true, ...(dto.serviceLineId ? { id: dto.serviceLineId } : {}) },
+      select: { id: true, code: true, name: true },
+      orderBy: { name: 'asc' },
+    });
+    if (dto.serviceLineId && serviceLines.length === 0) throw new NotFoundException('Active ServiceLine not found');
+
+    const lines: AdminHolidayLineResultDto[] = [];
+    for (const serviceLine of serviceLines) {
+      const { status, exceptionId } = await this.prisma.$transaction(async (tx) => {
+        await lockLineCalendars(tx, serviceLine.id);
+        const calendar = await tx.serviceCalendar.findFirst({
+          where: { serviceLineId: serviceLine.id, status: SchedulePublicationStatus.PUBLISHED, validFrom: { lte: serviceDate }, validUntil: { gte: serviceDate } },
+          select: { id: true, exceptions: { where: { serviceDate, status: { not: ServiceExceptionStatus.CANCELLED } }, select: { id: true, direction: true, effect: true, status: true } } },
+        });
+        if (!calendar) return { status: HolidayLineStatus.NO_PUBLISHED_CALENDAR };
+        // Horarios especiales ya cargados ese día: decidir cuál vale es tarea del administrador.
+        if (calendar.exceptions.some((item) => item.effect !== ServiceExceptionEffect.NO_SERVICE)) return { status: HolidayLineStatus.CONFLICTING_EXCEPTION };
+        const existing = calendar.exceptions.find((item) => item.direction === null);
+        if (existing?.status === ServiceExceptionStatus.PUBLISHED) return { status: HolidayLineStatus.ALREADY_REGISTERED };
+        const data = { reason: dto.reason ?? ServiceExceptionReason.HOLIDAY, description: dto.description, status: ServiceExceptionStatus.PUBLISHED };
+        const saved = existing
+          ? await tx.serviceException.update({ where: { id: existing.id }, data, select: { id: true } })
+          : await tx.serviceException.create({
+              data: { ...data, serviceCalendarId: calendar.id, serviceDate, direction: null, effect: ServiceExceptionEffect.NO_SERVICE },
+              select: { id: true },
+            });
+        return { status: HolidayLineStatus.REGISTERED, exceptionId: saved.id };
+      });
+      if (exceptionId) {
+        await this.auditLogsService.logAction(actorId, 'PUBLISH', 'ServiceException', exceptionId, { serviceLineId: serviceLine.id, serviceDate: dto.serviceDate });
+      }
+      const applies = status === HolidayLineStatus.REGISTERED || status === HolidayLineStatus.ALREADY_REGISTERED;
+      lines.push({ serviceLine, status, ...(applies ? { departures: await this.reconcileDate(serviceLine.id, serviceDate) } : {}) });
+    }
+    return { serviceDate: dto.serviceDate, lines };
+  }
+
+  private reconcileDate(serviceLineId: string, serviceDate: Date): Promise<DepartureReconciliation> {
+    const date = isoDate(serviceDate);
+    return this.reconciler.reconcile({ serviceLineId, fromDate: date, toDate: date });
+  }
+
+  /**
+   * Al publicar un calendario, los publicados que empezaron antes terminan el día anterior: con la
+   * renovación automática el vigente casi siempre llega más allá del inicio del nuevo, y dos
+   * calendarios el mismo día dejan la línea sin salidas. Los días sin servicio ya publicados
+   * desde esa fecha pasan al calendario nuevo.
+   */
+  private async trimPredecessors(tx: Prisma.TransactionClient, calendar: CalendarGraph): Promise<Array<{ id: string; from: string; to: string }>> {
+    const overlapping = await tx.serviceCalendar.findMany({
+      where: {
+        id: { not: calendar.id },
+        serviceLineId: calendar.serviceLineId,
+        status: SchedulePublicationStatus.PUBLISHED,
+        validFrom: { lte: calendar.validUntil },
+        validUntil: { gte: calendar.validFrom },
+      },
+      select: { id: true, name: true, validFrom: true, validUntil: true },
+    });
+    const later = overlapping.find((other) => other.validFrom >= calendar.validFrom);
+    if (later) throw calendarOverlap(later);
+
+    const to = shiftCivilDate(isoDate(calendar.validFrom), -1);
+    for (const other of overlapping) {
+      await tx.serviceCalendar.update({ where: { id: other.id }, data: { validUntil: toCivilDate(to) } });
+      await tx.serviceException.updateMany({
+        where: {
+          serviceCalendarId: other.id,
+          status: ServiceExceptionStatus.PUBLISHED,
+          effect: ServiceExceptionEffect.NO_SERVICE,
+          serviceDate: { gte: calendar.validFrom, lte: calendar.validUntil, notIn: calendar.exceptions.filter((item) => item.status !== ServiceExceptionStatus.CANCELLED).map((item) => item.serviceDate) },
+        },
+        data: { serviceCalendarId: calendar.id },
+      });
+    }
+    return overlapping.map((other) => ({ id: other.id, from: isoDate(other.validUntil), to }));
   }
 
   async timetable(query: AdminTimetableQueryDto): Promise<AdminTimetableRowDto[]> {
@@ -641,6 +788,7 @@ export class AdminScheduleService {
       validUntil: isoDate(calendar.validUntil),
       timezone: calendar.timezone,
       status: calendar.status,
+      autoRenew: calendar.autoRenew,
       patternCount: calendar.patterns.length,
       scheduleTimeCount: calendar.patterns.reduce((total, pattern) => total + pattern.times.length, 0),
       createdAt: calendar.createdAt,

@@ -50,7 +50,15 @@ async function bootstrap(): Promise<void> {
 
   setupSwagger(app, swagger.enabled, swagger.path);
 
-  await app.listen(port);
+  // SIGTERM (docker stop, redespliegue): termina las solicitudes en curso y cierra la base. Como PID 1 del
+  // contenedor, sin este manejador Node ignora la señal y Docker lo mata a los 10 s.
+  app.enableShutdownHooks();
+
+  const server = await app.listen(port);
+  // Mayor que los 2 min que Caddy conserva sus conexiones ociosas: si Node las cierra antes (5 s por
+  // defecto), el proxy puede reutilizar una recién cerrada y devolver 502 (p. ej. al webhook).
+  server.keepAliveTimeout = 125_000;
+  server.headersTimeout = 130_000;
 }
 
 bootstrap();

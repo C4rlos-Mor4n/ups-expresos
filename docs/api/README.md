@@ -54,10 +54,31 @@ src/
 - **Todo endpoint exige JWT** salvo los marcados con `@Public()`.
 - `@Roles(...)` restringe por rol (`STUDENT`, `DRIVER`, `ADMIN`, `SUPER_ADMIN`).
 - `ValidationPipe` global con `whitelist` y `forbidNonWhitelisted`: campos desconocidos se rechazan.
-- Rate limiting global (60 solicitudes/60 s por IP) y más estricto en OTP:
-  `request-code` 3/min, `verify-code` 5/min.
-- Una excepción global traduce errores de Prisma (P2002/P2025/P2003) a 409/404/409 y oculta detalles internos.
+- El rol y el estado de la cuenta se leen de la base en cada solicitud (`JwtStrategy`), no del token: quitar un
+  permiso o desactivar una cuenta surte efecto de inmediato.
+- El filtro global de excepciones traduce los errores de Prisma (409/404/400, o 503 si la base no responde), oculta
+  los detalles internos y registra los 5xx con método y ruta, sin la consulta (puede llevar `?api_key=`).
 - Los refresh tokens se guardan hasheados y se rotan de forma atómica.
+
+### Límite de solicitudes
+
+`AppThrottlerGuard` corre después de `JwtAuthGuard` y cuenta **por usuario autenticado**; sin sesión, por IP. Los
+estudiantes comparten la IP pública del Wi-Fi del campus: contar por IP bloquearía a todos por el consumo de unos pocos.
+El identificador sale del usuario ya verificado, así que un token inventado no abre un contador nuevo.
+
+- General: `THROTTLE_LIMIT` por `THROTTLE_TTL`, para cada usuario y cada ruta.
+- OTP: `@RateLimit` añade un límite estricto **por correo** (evita adivinar el código o bombardear un buzón aunque se
+  usen muchas IP) y deja uno holgado por IP. Los valores están en `auth.controller.ts`.
+- Costo asumido: quien conozca un correo puede agotar su límite y retrasar su próximo ingreso (como máximo 1 h). No
+  afecta a las sesiones ya abiertas.
+- Los contadores viven en memoria (`MemoryThrottlerStorage`): sirven para **una sola instancia** y se reinician con la
+  API. Con varias réplicas haría falta un almacenamiento compartido (Redis).
+- La IP depende de `TRUST_PROXY_HOPS`. Con un valor menor al real, todos comparten la IP del proxy.
+
+### Limpieza periódica
+
+Corre cada hora dentro del proceso de la API: historial de GPS (`TRACKING_HISTORY_DAYS`) y sesiones u OTP vencidos hace
+más de 7 días (`SessionCleanupService`; conserva la última sesión de cada usuario, de la que sale el "último ingreso").
 
 ### Zona horaria
 

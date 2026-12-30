@@ -32,6 +32,10 @@ export class SmtpMailProvider implements MailProvider {
         user: smtpConfig.user,
         pass: smtpConfig.pass,
       },
+      // Sin estos límites nodemailer espera hasta 10 minutos; las apps abandonan la solicitud a los 10 s.
+      connectionTimeout: 8_000,
+      greetingTimeout: 8_000,
+      socketTimeout: 10_000,
     });
 
     // Sin el logo el correo sigue siendo válido: muestra el nombre en texto.

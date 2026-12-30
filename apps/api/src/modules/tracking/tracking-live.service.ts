@@ -14,6 +14,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { OperationalService } from '../operational/operational.service';
 import { liveBusPhase } from './tracking-freshness';
 import { TrackingService, VehiclePosition } from './tracking.service';
 import type { LiveBusDto, LivePositionDto, LiveTrackingDto } from './dto/tracking.dto';
@@ -52,6 +53,7 @@ export class TrackingLiveService {
     private readonly prisma: PrismaService,
     private readonly tracking: TrackingService,
     private readonly auditLogs: AuditLogsService,
+    private readonly operational: OperationalService,
   ) {}
 
   private trackingFor(
@@ -71,10 +73,7 @@ export class TrackingLiveService {
     showOutsideWindow: boolean,
   ): Promise<LiveBusDto[]> {
     const vehicleIds = [...new Set(assignments.map((a) => a.vehicle.id))];
-    const [positions, withDevice] = await Promise.all([
-      this.tracking.positionsForVehicles(vehicleIds),
-      this.tracking.vehiclesWithDevice(vehicleIds),
-    ]);
+    const positions = await this.tracking.positionsForVehicles(vehicleIds);
     const now = new Date();
     return assignments.map((assignment) => {
       const phase = liveBusPhase(
@@ -95,7 +94,7 @@ export class TrackingLiveService {
         startSource: assignment.serviceRun?.startSource ?? null,
         tracking: this.trackingFor(
           phase,
-          withDevice.has(assignment.vehicle.id),
+          positions.has(assignment.vehicle.id),
           positions.get(assignment.vehicle.id) ?? null,
           showOutsideWindow,
         ),
@@ -113,6 +112,8 @@ export class TrackingLiveService {
       where: { id: departureId, serviceLine: { isActive: true, campus: { isActive: true } } },
       select: {
         id: true,
+        serviceDate: true,
+        direction: true,
         serviceAssignments: {
           where: { status: ServiceAssignmentStatus.ASSIGNED },
           orderBy: { createdAt: 'asc' },
@@ -120,7 +121,9 @@ export class TrackingLiveService {
         },
       },
     });
-    if (!departure) throw new NotFoundException('Scheduled departure not found');
+    if (!departure || (await this.operational.isSuspended(departure))) {
+      throw new NotFoundException('Scheduled departure not found');
+    }
     const buses = await this.buildBuses(departure.serviceAssignments, false);
     return {
       departureId: departure.id,

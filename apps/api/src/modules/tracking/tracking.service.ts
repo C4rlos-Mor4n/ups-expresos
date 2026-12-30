@@ -105,10 +105,12 @@ export class TrackingService {
         accepted += 1;
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          // Sigue: si el primer envío guardó el punto pero falló antes de mover la última posición, el
+          // reintento la corrige (la condición de abajo no hace nada si ya estaba al día).
           duplicates += 1;
-          continue;
+        } else {
+          throw error;
         }
-        throw error;
       }
 
       if (!report.hasValidPosition) continue;
@@ -156,7 +158,10 @@ export class TrackingService {
     };
   }
 
-  /** Última posición por vehículo (solo dispositivos activos vinculados). */
+  /**
+   * Última posición por vehículo. Solo incluye vehículos con dispositivo activo vinculado; el valor es
+   * `null` si el equipo aún no reporta (así se distingue "sin GPS instalado" de "sin datos").
+   */
   async positionsForVehicles(vehicleIds: string[]): Promise<Map<string, VehiclePosition | null>> {
     const result = new Map<string, VehiclePosition | null>();
     if (vehicleIds.length === 0) return result;
@@ -164,20 +169,10 @@ export class TrackingService {
       where: { vehicleId: { in: vehicleIds }, isActive: true },
     });
     const now = new Date();
-    for (const vehicleId of vehicleIds) result.set(vehicleId, null);
     for (const device of devices) {
       if (device.vehicleId) result.set(device.vehicleId, this.toPosition(device, now));
     }
     return result;
-  }
-
-  /** Vehículos con dispositivo vinculado (para distinguir "sin GPS instalado" de "sin datos"). */
-  async vehiclesWithDevice(vehicleIds: string[]): Promise<Set<string>> {
-    const devices = await this.prisma.trackingDevice.findMany({
-      where: { vehicleId: { in: vehicleIds }, isActive: true },
-      select: { vehicleId: true },
-    });
-    return new Set(devices.map((d) => d.vehicleId!).filter(Boolean));
   }
 
   /** Borra historial más antiguo que TRACKING_HISTORY_DAYS. */

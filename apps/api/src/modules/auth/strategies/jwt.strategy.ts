@@ -29,17 +29,19 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: JwtPayload): Promise<JwtPayload> {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { isActive: true },
+      select: { isActive: true, email: true, role: true },
     });
 
     if (!user || !user.isActive) {
       throw new UnauthorizedException('User is no longer active');
     }
 
+    // El rol sale de la base y no del token: quitar permisos surte efecto de inmediato, sin esperar a
+    // que venza el access token.
     return {
       sub: payload.sub,
-      email: payload.email,
-      role: payload.role,
+      email: user.email,
+      role: user.role,
     };
   }
 }

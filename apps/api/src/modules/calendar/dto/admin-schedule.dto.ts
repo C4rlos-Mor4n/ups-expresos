@@ -13,6 +13,7 @@ import {
   ArrayNotEmpty,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsInt,
@@ -69,6 +70,23 @@ export class CreateAdminCalendarDto {
   @IsString()
   @MaxLength(64)
   timezone?: string;
+
+  @ApiPropertyOptional({ default: true, description: 'Extiende la vigencia automáticamente al acercarse validUntil' })
+  @IsOptional()
+  @IsBoolean()
+  autoRenew?: boolean;
+}
+
+export class UpdateCalendarValidityDto {
+  @ApiPropertyOptional({ description: 'Activa o desactiva la renovación automática' })
+  @IsOptional()
+  @IsBoolean()
+  autoRenew?: boolean;
+
+  @ApiPropertyOptional({ format: 'date', description: 'Nueva fecha de fin; debe ser posterior a la actual' })
+  @IsOptional()
+  @IsDateString({ strict: true })
+  validUntil?: string;
 }
 
 export class UpdateAdminCalendarDto {
@@ -237,6 +255,28 @@ export class UpdateServiceExceptionDto {
   description?: string;
 }
 
+export class RegisterHolidayDto {
+  @ApiProperty({ format: 'date', description: 'Día sin servicio; hoy o posterior' })
+  @IsDateString({ strict: true })
+  serviceDate!: string;
+
+  @ApiProperty({ example: 'Feriado local' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  description!: string;
+
+  @ApiPropertyOptional({ enum: ServiceExceptionReason, default: ServiceExceptionReason.HOLIDAY })
+  @IsOptional()
+  @IsEnum(ServiceExceptionReason)
+  reason?: ServiceExceptionReason;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Sin valor aplica a todas las líneas activas' })
+  @IsOptional()
+  @IsUUID()
+  serviceLineId?: string;
+}
+
 export class MaterializeAdminSchedulesDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
@@ -269,6 +309,7 @@ export class AdminCalendarListItemDto {
   @ApiProperty({ format: 'date' }) validUntil!: string;
   @ApiProperty() timezone!: string;
   @ApiProperty({ enum: SchedulePublicationStatus }) status!: SchedulePublicationStatus;
+  @ApiProperty() autoRenew!: boolean;
   @ApiProperty() patternCount!: number;
   @ApiProperty() scheduleTimeCount!: number;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt!: Date;
@@ -311,6 +352,24 @@ export class AdminSchedulePatternDto {
   @ApiProperty({ type: () => AdminScheduleTimeDto, isArray: true }) times!: AdminScheduleTimeDto[];
 }
 
+export class AdminRetainedDepartureDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'date' }) serviceDate!: string;
+  @ApiProperty() scheduledTime!: string;
+  @ApiProperty({ enum: Direction }) direction!: Direction;
+}
+
+export class AdminDepartureReconciliationDto {
+  @ApiProperty({ description: 'Salidas sin asignaciones retiradas' }) removed!: number;
+  @ApiProperty({ description: 'Salidas creadas según el horario vigente' }) created!: number;
+  @ApiProperty({
+    type: () => AdminRetainedDepartureDto,
+    isArray: true,
+    description: 'Salidas fuera del horario vigente que se conservan porque tienen asignaciones',
+  })
+  retained!: AdminRetainedDepartureDto[];
+}
+
 export class AdminServiceExceptionDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'date' }) serviceDate!: string;
@@ -319,11 +378,39 @@ export class AdminServiceExceptionDto {
   @ApiProperty({ enum: ServiceExceptionEffect }) effect!: ServiceExceptionEffect;
   @ApiProperty({ enum: ServiceExceptionStatus }) status!: ServiceExceptionStatus;
   @ApiProperty() description!: string;
+  @ApiPropertyOptional({
+    type: () => AdminDepartureReconciliationDto,
+    description: 'Ajuste de las salidas ya generadas; solo al publicar o cancelar',
+  })
+  departures?: AdminDepartureReconciliationDto;
+}
+
+export enum HolidayLineStatus {
+  REGISTERED = 'REGISTERED',
+  ALREADY_REGISTERED = 'ALREADY_REGISTERED',
+  NO_PUBLISHED_CALENDAR = 'NO_PUBLISHED_CALENDAR',
+  CONFLICTING_EXCEPTION = 'CONFLICTING_EXCEPTION',
+}
+
+export class AdminHolidayLineResultDto {
+  @ApiProperty({ type: () => AdminCalendarServiceLineDto }) serviceLine!: AdminCalendarServiceLineDto;
+  @ApiProperty({ enum: HolidayLineStatus }) status!: HolidayLineStatus;
+  @ApiPropertyOptional({ type: () => AdminDepartureReconciliationDto }) departures?: AdminDepartureReconciliationDto;
+}
+
+export class AdminHolidayResponseDto {
+  @ApiProperty({ format: 'date' }) serviceDate!: string;
+  @ApiProperty({ type: () => AdminHolidayLineResultDto, isArray: true }) lines!: AdminHolidayLineResultDto[];
 }
 
 export class AdminCalendarDetailDto extends AdminCalendarListItemDto {
   @ApiProperty({ type: () => AdminSchedulePatternDto, isArray: true }) patterns!: AdminSchedulePatternDto[];
   @ApiProperty({ type: () => AdminServiceExceptionDto, isArray: true }) exceptions!: AdminServiceExceptionDto[];
+  @ApiPropertyOptional({
+    type: () => AdminDepartureReconciliationDto,
+    description: 'Ajuste de las salidas ya generadas; solo al publicar, archivar o extender',
+  })
+  departures?: AdminDepartureReconciliationDto;
 }
 
 export class AdminTimetableRowDto {

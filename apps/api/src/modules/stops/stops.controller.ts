@@ -1,6 +1,5 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiCreatedResponse, ApiOkResponse, ApiParam, ApiBody, ApiBearerAuth, ApiUnauthorizedResponse, ApiForbiddenResponse, ApiNotFoundResponse, ApiBadRequestResponse } from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -15,7 +14,6 @@ import { StopPaginatedResponseDto } from './dto/stop-paginated-response.dto';
 @ApiTags('Admin Stops')
 @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
 @Controller('admin/stops')
-@SkipThrottle({ auth: true })
 export class StopsController {
   constructor(private readonly stopsService: StopsService) {}
 
@@ -51,7 +49,7 @@ export class StopsController {
   @ApiNotFoundResponse({ description: 'Stop not found' })
   @ApiUnauthorizedResponse({ description: 'Unauthorized' })
   @ApiForbiddenResponse({ description: 'Forbidden' })
-  findOne(@Param('id') id: string): Promise<StopResponseDto> {
+  findOne(@Param('id', ParseUUIDPipe) id: string): Promise<StopResponseDto> {
     return this.stopsService.findOne(id);
   }
 
@@ -65,7 +63,7 @@ export class StopsController {
   @ApiUnauthorizedResponse({ description: 'Unauthorized' })
   @ApiForbiddenResponse({ description: 'Forbidden' })
   update(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateStopDto,
     @CurrentUser('sub') actorId: string,
   ): Promise<StopResponseDto> {
@@ -80,7 +78,7 @@ export class StopsController {
   @ApiUnauthorizedResponse({ description: 'Unauthorized' })
   @ApiForbiddenResponse({ description: 'Forbidden' })
   remove(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser('sub') actorId: string,
   ): Promise<StopResponseDto> {
     return this.stopsService.remove(id, actorId);

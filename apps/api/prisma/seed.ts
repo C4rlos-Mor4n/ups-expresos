@@ -21,7 +21,7 @@ async function seedSuperAdmins(): Promise<void> {
 
 async function main(): Promise<void> {
   await seedSuperAdmins();
-  console.log('Core seed completed. Use pnpm prisma:seed:demo for the isolated UPS GO operational demo dataset.');
+  console.log('Core seed completed. Transport data: scripts/seed-from-reference.ts.');
 }
 
 void main()

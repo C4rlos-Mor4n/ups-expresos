@@ -67,6 +67,16 @@ describe('MailService', () => {
       loggerSpy.mockRestore();
     });
 
+    it('should not leave the recipient in the log', async () => {
+      mockSendOtp.mockRejectedValue(new Error('550 5.1.1 <user@test.com>: user unknown'));
+      const loggerSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+
+      await expect(service.sendOtp('user@test.com', '654321')).rejects.toThrow('550');
+
+      expect(JSON.stringify(loggerSpy.mock.calls)).not.toContain('user@test.com');
+      loggerSpy.mockRestore();
+    });
+
     it('should not throw when provider succeeds', async () => {
       // Arrange
       mockSendOtp.mockResolvedValue(undefined);

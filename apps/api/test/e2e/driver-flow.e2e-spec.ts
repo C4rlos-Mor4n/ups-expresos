@@ -159,6 +159,52 @@ describe('Driver flow (e2e)', () => {
     expect(none.body).toBeNull();
   });
 
+  it('hides a holiday departure from the student once its assignment is cancelled', async () => {
+    const student = (await login('feriado@est.ups.edu.ec')).accessToken;
+    const departure = await prisma.scheduledDeparture.findFirstOrThrow({
+      where: { serviceDate: new Date(`${guayaquilToday()}T00:00:00.000Z`), serviceAssignments: { none: {} } },
+      orderBy: { scheduledTime: 'desc' },
+      include: { sourceScheduleTime: { include: { journeyTemplates: true } } },
+    });
+    const created = await http()
+      .post('/admin/operational/service-assignments')
+      .set('Authorization', `Bearer ${admin}`)
+      .send({
+        scheduledDepartureId: departure.id,
+        vehicleId,
+        driverId,
+        journeyTemplateId: departure.sourceScheduleTime!.journeyTemplates[0]!.id,
+      })
+      .expect(201);
+    await prisma.serviceException.create({
+      data: {
+        serviceCalendarId: departure.serviceCalendarId,
+        serviceDate: departure.serviceDate,
+        reason: 'HOLIDAY',
+        effect: 'NO_SERVICE',
+        status: 'PUBLISHED',
+        description: 'Feriado',
+      },
+    });
+    const statuses = async () => {
+      const base = `/student/scheduled-departures/${departure.id}`;
+      const list = await http()
+        .get(`/student/service-lines/${departure.serviceLineId}/departures?date=${guayaquilToday()}`)
+        .set('Authorization', `Bearer ${student}`)
+        .expect(200);
+      const detail = await http().get(base).set('Authorization', `Bearer ${student}`);
+      const live = await http().get(`${base}/live`).set('Authorization', `Bearer ${student}`);
+      return [list.body.some((item: { id: string }) => item.id === departure.id), detail.status, live.status];
+    };
+
+    expect(await statuses()).toEqual([true, 200, 200]);
+    await http()
+      .post(`/admin/operational/service-assignments/${created.body.id}/cancel`)
+      .set('Authorization', `Bearer ${admin}`)
+      .expect(200);
+    expect(await statuses()).toEqual([false, 404, 404]);
+  });
+
   it('a student cannot use driver endpoints', async () => {
     const student = (await login('student@est.ups.edu.ec')).accessToken;
     await http()

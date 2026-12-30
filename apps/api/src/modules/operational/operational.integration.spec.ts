@@ -237,4 +237,63 @@ describeIntegration('Phase 6 operational PostgreSQL integration', () => {
     expect(firstFinish.run?.status).toBe('COMPLETED');
     expect(secondFinish.run?.status).toBe('COMPLETED');
   });
+
+  it('never leaves an assignment cancelled and in progress when start and cancel race', async () => {
+    for (let i = 0; i < 5; i += 1) {
+      const assignment = await service.createAssignment({ scheduledDepartureId: fixture.departureHandoffId, vehicleId: fixture.vehicleDId, driverId: fixture.driverCId, journeyTemplateId: fixture.journeyHandoffId }, fixture.driverCUserId);
+      const [start, cancel] = await Promise.allSettled([
+        service.startDriverRun(fixture.driverCUserId, assignment.id),
+        service.cancelAssignment(assignment.id, fixture.driverCUserId),
+      ]);
+      const stored = await prisma.serviceAssignment.findUniqueOrThrow({ where: { id: assignment.id }, include: { serviceRun: true } });
+      expect([start.status, cancel.status].filter((status) => status === 'fulfilled')).toHaveLength(1);
+      expect(stored.status).toBe(start.status === 'fulfilled' ? 'ASSIGNED' : 'CANCELLED');
+      expect(stored.serviceRun !== null).toBe(start.status === 'fulfilled');
+      // Deja libres el bus y el conductor para la siguiente vuelta.
+      await prisma.serviceRun.deleteMany({ where: { serviceAssignmentId: assignment.id } });
+      await prisma.serviceAssignment.delete({ where: { id: assignment.id } });
+    }
+  });
+
+  it('hides from students a departure without active assignment on a published no-service day', async () => {
+    const where = { serviceCalendarId: fixture.calendarId };
+    const visible = async (): Promise<boolean> => {
+      const list = await service.getStudentDepartures(fixture.serviceLineId, '2026-09-01');
+      const listed = list.some((departure) => departure.id === fixture.departureHandoffId);
+      const detail = await service.getStudentDepartureDetail(fixture.departureHandoffId).then(() => true, () => false);
+      // El listado y el detalle deben coincidir siempre.
+      expect(detail).toBe(listed);
+      return listed;
+    };
+    const exception = (data: object) =>
+      prisma.serviceException.create({
+        data: { ...where, serviceDate: civilDate('2026-09-01'), reason: 'HOLIDAY', effect: 'NO_SERVICE', status: 'PUBLISHED', description: 'Feriado', ...data },
+      });
+    const reset = () => prisma.serviceException.deleteMany({ where });
+    await prisma.serviceAssignment.deleteMany({ where: { scheduledDepartureId: fixture.departureHandoffId } });
+
+    try {
+      const assignment = await service.createAssignment({ scheduledDepartureId: fixture.departureHandoffId, vehicleId: fixture.vehicleDId, driverId: fixture.driverCId, journeyTemplateId: fixture.journeyHandoffId }, fixture.driverCUserId);
+      await exception({});
+      // La administración mantuvo el servicio: sigue asignado, se muestra.
+      expect(await visible()).toBe(true);
+      await service.cancelAssignment(assignment.id, fixture.driverCUserId);
+      expect(await visible()).toBe(false);
+
+      // Una excepción propia de la dirección manda sobre la general.
+      await exception({ direction: 'IDA', effect: 'ADD_TIMES' });
+      expect(await visible()).toBe(true);
+      await reset();
+      await exception({ direction: 'IDA' });
+      expect(await visible()).toBe(false);
+
+      for (const other of [{ status: 'DRAFT' }, { status: 'CANCELLED' }, { direction: 'RETORNO' }, { serviceDate: civilDate('2026-09-02') }]) {
+        await reset();
+        await exception(other);
+        expect(await visible()).toBe(true);
+      }
+    } finally {
+      await reset();
+    }
+  });
 });

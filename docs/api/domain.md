@@ -1,7 +1,7 @@
 # Modelo de dominio
 
 Fuente de verdad: [`apps/api/prisma/schema.prisma`](../../apps/api/prisma/schema.prisma)
-(22 modelos, 14 enums, 11 migraciones). Todos los identificadores son UUID.
+(22 modelos, 14 enums, 12 migraciones). Todos los identificadores son UUID.
 
 ```text
 Campus
@@ -35,7 +35,8 @@ IDA y RETORNO pueden tener recorridos, paradas, offsets y horas distintos. Nunca
 
 ## Horarios
 
-- **ServiceCalendar**: vigencia (`validFrom`/`validUntil`), zona horaria y estado `DRAFT | PUBLISHED | ARCHIVED`.
+- **ServiceCalendar**: vigencia (`validFrom`/`validUntil`), zona horaria, estado `DRAFT | PUBLISHED | ARCHIVED` y
+  `autoRenew` (renovación automática, activada por defecto).
 - **SchedulePattern / SchedulePatternDay**: dirección y días de la semana (enum `Weekday`).
 - **ScheduleTime**: hora civil de salida (no es un instante UTC).
 - **ScheduleJourneyTemplate**: asocia una hora con un recorrido. Una misma hora puede tener varios.
@@ -60,7 +61,50 @@ recorridos de otra línea o dirección, paradas ajenas o duplicadas, cobertura i
 - Fuente de cada salida: `REGULAR | EXCEPTION_REPLACE | EXCEPTION_ADD`.
 - Si una salida ya materializada difiere de la resuelta, no se sobrescribe en silencio.
 
-Hoy se materializa con `POST /admin/schedules/materialization` o con los seeds. No hay trabajo programado automático.
+Lo ejecutan el mantenimiento automático (abajo), `POST /admin/schedules/materialization` (máximo 31 días por llamada)
+y `scripts/materialize-departures` para rangos más lejanos.
+
+### Renovación y generación automáticas
+
+`ScheduleMaintenanceService` corre 5 s después de arrancar la API y luego cada hora (no en `NODE_ENV=test`). "Hoy" es
+siempre la fecha civil de America/Guayaquil.
+
+1. **Renueva** cada calendario `PUBLISHED` con `autoRenew` cuyo `validUntil` esté a 60 días o menos, por vencer o ya
+   vencido. El fin pasa al primer 31 de diciembre que quede a más de 60 días de hoy: a finales de 2026 es 2027-12-31, a
+   finales de 2027 es 2028-12-31, y así cada año. Si otro calendario publicado de la línea termina después, se recorta al
+   día anterior a su inicio; si no queda espacio, no se extiende. Auditoría: `AUTO_RENEW`, sin actor.
+2. **Genera** las salidas de hoy a hoy + `SCHEDULE_HORIZON_DAYS` (30 por defecto; 0 desactiva todo el mantenimiento) en
+   las líneas activas. No duplica ni borra.
+
+Un fallo en una línea se registra en el log y no afecta a las demás ni a la API. Varias instancias pueden correr a la vez:
+los cambios de vigencia usan un candado de PostgreSQL por línea y las salidas tienen identidad única.
+
+Para terminar un servicio en una fecha fija, desactiva `autoRenew` en el calendario.
+
+### Cambios de vigencia y sucesores
+
+Dos calendarios `PUBLISHED` de una línea no pueden cubrir el mismo día: `CalendarResolver` lo trata como ambigüedad y la
+línea se queda sin salidas nuevas.
+
+- `PATCH /admin/schedules/calendars/:id/validity` cambia `autoRenew` o extiende `validUntil` de un calendario publicado.
+  Responde 409 `CALENDAR_OVERLAP` si invade a otro. Es lo único editable después de publicar.
+- **Publicar** un calendario recorta a los publicados que empezaron antes: terminan el día anterior (auditoría
+  `TRIM_VALIDITY`), y sus días sin servicio desde esa fecha pasan al nuevo. Si hay uno publicado que empieza el mismo día
+  o después y se solapa, responde 409.
+
+### Feriados y salidas ya generadas
+
+Como las salidas se generan con 30 días de anticipación, un feriado casi siempre llega cuando ya existen. Al publicar o
+cancelar una excepción, publicar, extender o archivar un calendario, `DepartureReconcilerService` ajusta las salidas de
+hoy en adelante:
+
+- retira las que el horario vigente ya no incluye, solo si **no tienen ninguna asignación**;
+- crea las que faltan;
+- conserva las que tienen asignaciones (también canceladas) y las devuelve en `departures.retained`. **El estudiante las
+  sigue viendo**: el administrador debe revisarlas.
+
+`POST /admin/schedules/holidays` (`serviceDate`, `description`, `reason?`, `serviceLineId?`) registra y publica un día sin
+servicio en una línea o en todas las activas. Repetirlo es seguro. No se cargan feriados por defecto: hay que registrarlos.
 
 ## Operación
 

@@ -28,6 +28,7 @@ import {
   AdminCalendarDetailDto,
   AdminCalendarListItemDto,
   AdminCalendarListQueryDto,
+  AdminHolidayResponseDto,
   AdminMaterializationResponseDto,
   AdminSchedulePatternDto,
   AdminScheduleTimeDto,
@@ -40,10 +41,12 @@ import {
   CreateScheduleTimeDto,
   CreateServiceExceptionDto,
   MaterializeAdminSchedulesDto,
+  RegisterHolidayDto,
   ReplaceJourneyStopTimesDto,
   ReplacePatternDaysDto,
   UpdateAdminCalendarDto,
   UpdateAdminPatternDto,
+  UpdateCalendarValidityDto,
   UpdateJourneyTemplateDto,
   UpdateScheduleTimeDto,
   UpdateServiceExceptionDto,
@@ -82,6 +85,13 @@ export class AdminScheduleController {
   @ApiOkResponse({ type: AdminCalendarDetailDto })
   updateCalendar(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateAdminCalendarDto, @CurrentUser('sub') actorId: string): Promise<AdminCalendarDetailDto> {
     return this.scheduleService.updateCalendar(id, dto, actorId);
+  }
+
+  @Patch('calendars/:id/validity')
+  @ApiOperation({ summary: 'Change automatic renewal or extend the validity of a calendar' })
+  @ApiOkResponse({ type: AdminCalendarDetailDto })
+  updateCalendarValidity(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateCalendarValidityDto, @CurrentUser('sub') actorId: string): Promise<AdminCalendarDetailDto> {
+    return this.scheduleService.updateCalendarValidity(id, dto, actorId);
   }
 
   @Post('calendars/:id/publish')
@@ -228,6 +238,14 @@ export class AdminScheduleController {
   @ApiOkResponse({ type: AdminServiceExceptionDto })
   cancelException(@Param('id', ParseUUIDPipe) id: string, @CurrentUser('sub') actorId: string): Promise<AdminServiceExceptionDto> {
     return this.scheduleService.cancelException(id, actorId);
+  }
+
+  @Post('holidays')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Register and publish a day without service for one line or for every active line' })
+  @ApiOkResponse({ type: AdminHolidayResponseDto })
+  registerHoliday(@Body() dto: RegisterHolidayDto, @CurrentUser('sub') actorId: string): Promise<AdminHolidayResponseDto> {
+    return this.scheduleService.registerHoliday(dto, actorId);
   }
 
   @Get('timetable')

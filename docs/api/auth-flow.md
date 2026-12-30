@@ -70,7 +70,8 @@ Docker copia `assets/`. Si el archivo falta, el correo sale igual con el nombre 
 |--------|-------|---------|
 | 400 | Dominio de email no permitido | `Email domain is not allowed` |
 | 400 | Email invalido | Error de validacion del DTO |
-| 429 | Rate limit excedido (3 req/min) | `ThrottlerException: Too many requests` |
+| 429 | Limite excedido: por correo 3/min y 12/h; por IP 60/min y 1000/h | `ThrottlerException: Too Many Requests` |
+| 503 | El servidor de correo no respondio | `No pudimos enviar el código de verificación…` |
 
 ### Notas
 
@@ -125,6 +126,7 @@ Content-Type: application/json
 |--------|-------|---------|
 | 401 | Codigo invalido o expirado | `Invalid or expired verification code` |
 | 401 | Maximo de intentos excedido | `Maximum verification attempts exceeded` |
+| 429 | Limite excedido: por correo 5/min y 30/h; por IP 120/min | `ThrottlerException: Too Many Requests` |
 
 ### Notas
 
@@ -172,6 +174,7 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 
 - El JWT payload contiene: `sub` (userId), `email`, `role`
 - El `JwtAuthGuard` valida el token en cada request protegido
+- El rol se lee de la base en cada request, no del token: un cambio de rol surte efecto de inmediato
 - El `RolesGuard` valida que el rol del usuario tenga acceso al recurso
 - Si el usuario esta marcado como `isActive: false`, el token es rechazado
 
@@ -250,7 +253,7 @@ Content-Type: application/json
 |-------|------|-----------|-------------|
 | `refreshToken` | string | No | Refresh token a revocar. Si no se envia, retorna exito sin revocar. |
 
-> **Nota:** Aunque el endpoint esta marcado como `@Public()` en el controlador, se recomienda enviar el `Authorization: Bearer` header para identificar la sesion.
+> **Nota:** El endpoint exige el header `Authorization: Bearer`. Si el access token expiro, renueva primero y cierra la sesion con el refresh token nuevo.
 
 ### Response 200
 
@@ -372,7 +375,7 @@ async function getValidAccessToken(): Promise<string> {
 |--------|-------|--------------|
 | 401 | Token invalido, expirado o usuario inactivo | Redirigir a login, limpiar tokens almacenados |
 | 403 | Dominio no permitido o rol insuficiente | Mostrar "No tienes permisos para esta accion" |
-| 429 | Rate limit excedido (3/min en auth) | Mostrar "Demasiados intentos. Espera 1 minuto." |
+| 429 | Limite de solicitudes excedido (`Retry-After` indica los segundos de espera) | Mostrar "Demasiados intentos. Espera 1 minuto." |
 | 401 (verify-code) | Codigo OTP invalido o expirado | Mostrar "Codigo invalido. Solicita uno nuevo." |
 | 401 (verify-code) | Maximo de intentos excedido | Mostrar "Demasiados intentos. Solicita un nuevo codigo." |
 | 401 (refresh) | Sesion expirada o revocada | Redirigir a login, limpiar tokens |

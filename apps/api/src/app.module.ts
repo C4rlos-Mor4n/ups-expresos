@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
-import { ThrottlerModule, ThrottlerGuard } from "@nestjs/throttler";
+import { ThrottlerModule } from "@nestjs/throttler";
 import { appConfig, AppConfig } from "./config/app.config";
 import { PrismaModule } from "./database/prisma.module";
 import { HealthModule } from "./modules/health/health.module";
@@ -16,6 +16,8 @@ import { TrackingModule } from "./modules/tracking/tracking.module";
 import { AdminModule } from "./modules/admin/admin.module";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { RolesGuard } from "./common/guards/roles.guard";
+import { AppThrottlerGuard } from "./common/guards/app-throttler.guard";
+import { MemoryThrottlerStorage } from "./common/throttling/memory-throttler.storage";
 
 @Module({
   imports: [
@@ -31,12 +33,15 @@ import { RolesGuard } from "./common/guards/roles.guard";
         const app = configService.get<AppConfig>("app", { infer: true });
         const throttle = app?.throttle;
 
-        return [
-          {
-            ttl: throttle?.ttl ?? 60000,
-            limit: throttle?.limit ?? 60,
-          },
-        ];
+        return {
+          storage: new MemoryThrottlerStorage(),
+          throttlers: [
+            {
+              ttl: throttle?.ttl ?? 60000,
+              limit: throttle?.limit ?? 60,
+            },
+          ],
+        };
       },
     }),
     PrismaModule,
@@ -51,6 +56,8 @@ import { RolesGuard } from "./common/guards/roles.guard";
     TrackingModule,
     AdminModule,
   ],
+  // El orden importa: primero se verifica la sesión, después se cuenta la solicitud (por usuario, o por
+  // IP si la ruta es pública) y al final se comprueba el rol, para que los 403 también cuenten.
   providers: [
     {
       provide: APP_GUARD,
@@ -58,11 +65,11 @@ import { RolesGuard } from "./common/guards/roles.guard";
     },
     {
       provide: APP_GUARD,
-      useClass: RolesGuard,
+      useClass: AppThrottlerGuard,
     },
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: RolesGuard,
     },
   ],
 })

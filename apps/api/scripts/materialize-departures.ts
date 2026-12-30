@@ -6,12 +6,13 @@ import { CalendarRepository } from '../src/modules/calendar/calendar.repository'
 import { CalendarResolverService } from '../src/modules/calendar/calendar-resolver.service';
 import { ScheduledDepartureMaterializerService } from '../src/modules/calendar/scheduled-departure-materializer.service';
 import { ScheduledDepartureRepository } from '../src/modules/calendar/scheduled-departure.repository';
-import { MAX_SCHEDULED_DEPARTURE_MATERIALIZATION_DAYS } from '../src/modules/calendar/scheduled-departure-materializer.types';
+import { chunkRange } from '../src/modules/calendar/schedule-dates.functions';
 
 /**
  * Genera las salidas programadas de todas las líneas activas para un rango de fechas.
  * NO destructivo: solo crea las que faltan; las existentes (y sus asignaciones y
- * recorridos) se conservan. Úsalo para extender la ventana de salidas.
+ * recorridos) se conservan. La API ya lo hace sola para los próximos días
+ * (SCHEDULE_HORIZON_DAYS); úsalo solo para generar un rango más lejano.
  *
  *   node dist/scripts/materialize-departures.js                 # hoy + 30 días
  *   node dist/scripts/materialize-departures.js --from=2026-11-01 --to=2026-12-15
@@ -23,24 +24,6 @@ const guayaquilDate = (offsetDays: number): string =>
   new Date(Date.now() + offsetDays * 86_400_000).toLocaleDateString('en-CA', {
     timeZone: 'America/Guayaquil',
   });
-
-const shiftDate = (value: string, days: number): string => {
-  const date = new Date(`${value}T12:00:00.000Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-};
-
-/** Parte el rango en tramos que respetan el máximo del materializador. */
-export const chunkRange = (fromDate: string, toDate: string): Array<[string, string]> => {
-  const chunks: Array<[string, string]> = [];
-  let start = fromDate;
-  while (start <= toDate) {
-    const end = shiftDate(start, MAX_SCHEDULED_DEPARTURE_MATERIALIZATION_DAYS - 1);
-    chunks.push([start, end < toDate ? end : toDate]);
-    start = shiftDate(end, 1);
-  }
-  return chunks;
-};
 
 const argumentValue = (name: string): string | undefined => {
   const prefix = `--${name}=`;

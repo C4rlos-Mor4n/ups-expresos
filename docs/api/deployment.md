@@ -20,12 +20,13 @@ desde el mismo artefacto. Es más grande que una imagen mínima, pero evita desa
 3. `docker compose up -d --build`.
 4. `docker compose logs -f migrate api` hasta ver la API escuchando. `migrate` debe terminar con código 0.
 5. Verifica `GET https://<tu-dominio>/health` y `/health/db`.
-6. Crea los administradores iniciales (opcional si inician sesión con `SUPER_ADMIN_EMAILS`):
+6. Crea los administradores iniciales (necesario si la cuenta ya existía antes de incluirla en `SUPER_ADMIN_EMAILS`):
    `docker compose exec api node_modules/.bin/tsx prisma/seed.ts`.
 
 El compose **no publica puertos**: la API queda en el puerto interno `3000` y se expone con el reverse proxy.
 Con Dokploy, crea la aplicación de tipo *Compose*, apunta al repositorio, define las variables en su panel y asigna el
-dominio al servicio `api` con el puerto `3000` (HTTPS lo gestiona Traefik). Mantén `TRUST_PROXY_HOPS=1`.
+dominio al servicio `gateway` con el puerto `80` (HTTPS lo gestiona Traefik); el gateway reparte entre el panel (`/panel`)
+y la API. Usa `TRUST_PROXY_HOPS=2` (Traefik + gateway). Solo si el dominio apunta directo a `api:3000` es `1`.
 
 Para una prueba local sin proxy:
 
@@ -87,7 +88,10 @@ Programa los respaldos fuera del contenedor (cron del servidor o la función de 
 
 ## Observabilidad y operación
 
-- Salud: `GET /health` (proceso) y `GET /health/db` (conexión a PostgreSQL). El `HEALTHCHECK` de la imagen usa `/health`.
+- Salud: `GET /health` responde 503 si PostgreSQL no contesta (lo usa el `HEALTHCHECK` de la imagen); `GET /health/db`
+  comprueba solo la base.
+- Apagado: con `SIGTERM` (`docker stop`, redespliegue) la API termina las solicitudes en curso y cierra la base. Docker
+  espera 10 s antes de forzarlo.
 - Logs: `docker compose logs -f api`. La API no registra OTP, tokens ni credenciales SMTP.
 - Actualizar: `git pull && docker compose up -d --build`.
 - Reiniciar: `docker compose restart api`.
@@ -95,7 +99,8 @@ Programa los respaldos fuera del contenedor (cron del servidor o la función de 
 ## Lista de verificación antes de abrir a usuarios
 
 - [ ] `.env` con secretos únicos (ninguno empieza con `change-me`) y SMTP probado (llega el OTP).
-- [ ] Dominio con HTTPS y `TRUST_PROXY_HOPS=1`.
+- [ ] Dominio con HTTPS y `TRUST_PROXY_HOPS` igual al número real de proxies (2 con Traefik + gateway).
+- [ ] La cuota diaria del buzón SMTP alcanza para los ingresos del día de lanzamiento (un correo por ingreso).
 - [ ] `AUTH_DEV_EXPOSE_OTP=false` (el compose lo fija así) y Swagger apagado o protegido.
 - [ ] Respaldo programado y restauración probada.
 - [ ] La app compilada apunta al dominio correcto.
