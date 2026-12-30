@@ -103,8 +103,9 @@ hoy en adelante:
   cambio de pocos días usa excepciones, no otro calendario.
 - retira las que el horario vigente ya no incluye, solo si **no tienen ninguna asignación**;
 - crea las que faltan;
-- conserva las que tienen asignaciones (también canceladas) y las devuelve en `departures.retained`. **El estudiante las
-  sigue viendo**: el administrador debe revisarlas.
+- conserva las que tienen o tuvieron asignaciones y las devuelve en `departures.retained` para que el administrador las
+  revise. El estudiante **solo ve las que siguen con un bus asignado** o en recorrido; si se cancela la asignación,
+  desaparecen (`suspended-departure.functions.ts`).
 
 `POST /admin/schedules/holidays` (`serviceDate`, `description`, `reason?`, `serviceLineId?`) registra y publica un día sin
 servicio en una línea o en todas las activas. Repetirlo es seguro. No se cargan feriados por defecto: hay que registrarlos.
