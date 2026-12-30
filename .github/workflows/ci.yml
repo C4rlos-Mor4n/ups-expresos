@@ -61,7 +61,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
           cache-dependency-path: apps/api/pnpm-lock.yaml
 
@@ -146,7 +146,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: apps/mobile/package-lock.json
 
@@ -158,3 +158,62 @@ jobs:
 
       - name: Export Android bundle
         run: npx expo export --platform android --output-dir /tmp/ups-go-mobile-export
+
+  web:
+    name: Web Quality Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: apps/web
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck, tests and build
+        run: pnpm verify
+
+  deploy-config:
+    name: Deploy Config Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate docker compose files
+        env:
+          POSTGRES_PASSWORD: ci
+          JWT_ACCESS_SECRET: ci
+          JWT_REFRESH_SECRET: ci
+          PUBLIC_DOMAIN: example.com
+          NGROK_URL: https://example.com
+          NGROK_AUTHTOKEN: ci
+        run: |
+          docker compose config -q
+          docker compose -f docker-compose.yml -f docker-compose.local.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.https.yml config -q
+
+      - name: Validate gateway configuration
+        run: |
+          docker build -t ups-go-gateway deploy/gateway
+          docker run --rm ups-go-gateway caddy validate --config /etc/caddy/Caddyfile
+          docker run --rm -e PUBLIC_DOMAIN=example.com ups-go-gateway caddy validate --config /etc/caddy/Caddyfile.https --adapter caddyfile

@@ -1,2 +1,2 @@
 FROM caddy:2-alpine
-COPY Caddyfile /etc/caddy/Caddyfile
+COPY rutas.caddy Caddyfile Caddyfile.https /etc/caddy/

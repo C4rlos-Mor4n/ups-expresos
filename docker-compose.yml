@@ -1,4 +1,4 @@
-# UPS GO — despliegue de la API (PostgreSQL + migraciones + NestJS).
+# UPS GO — despliegue completo de la plataforma.
 #
 # Uso (servidor o Dokploy):
 #   1. cp .env.example .env   y completa los valores (secretos, SMTP, dominios).
@@ -7,11 +7,16 @@
 # Servicios:
 #   postgres  Base de datos (volumen persistente, sin puerto publicado).
 #   migrate   Ejecuta `prisma migrate deploy` y termina. Es idempotente.
-#   api       API NestJS en el puerto interno 3000, detrás del reverse proxy.
+#   api       API NestJS (interno :3000): app móvil, panel y webhook Hunter.
+#   web       Panel administrativo Next.js (interno :3001), servido en /panel.
+#   gateway   Caddy (interno :80). Entrada única: /panel → web, el resto → api.
+#   backup    Respaldo diario de la base en el volumen ups_go_backups.
+#   ngrok     Túnel público opcional (perfil `tunnel`), solo para pruebas sin dominio.
 #
-# La API NO publica puertos al host: expónla con el reverse proxy / dominio de
-# Dokploy (puerto del contenedor: 3000). Para pruebas locales sin proxy:
-#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+# Nada publica puertos al host. Formas de exponerlo:
+#   - Dokploy / proxy existente: dominio → servicio `gateway`, puerto 80.
+#   - Servidor propio con HTTPS automático: añade -f docker-compose.https.yml
+#   - Pruebas locales: añade -f docker-compose.local.yml
 
 name: ups-go
 
@@ -19,11 +24,19 @@ x-api-build: &api-build
   context: ./apps/api
   dockerfile: Dockerfile
 
+# Rotación de logs: sin esto Docker los guarda sin límite y puede llenar el disco.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 x-database-url: &database-url
   DATABASE_URL: postgresql://${POSTGRES_USER:-ups_go}:${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}@postgres:5432/${POSTGRES_DB:-ups_go}?schema=public
 
 services:
   postgres:
+    logging: *logging
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
@@ -40,6 +53,7 @@ services:
       retries: 12
 
   migrate:
+    logging: *logging
     build: *api-build
     image: ups-go-api:latest
     command: ["node_modules/.bin/prisma", "migrate", "deploy"]
@@ -51,6 +65,7 @@ services:
         condition: service_healthy
 
   api:
+    logging: *logging
     build: *api-build
     image: ups-go-api:latest
     restart: unless-stopped
@@ -91,7 +106,7 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
-      # Tracking Hunter DataForward (docs/api/tracking.md). Sin token el webhook responde 503.
+      # Tracking Hunter DataForward (docs/api/tracking-hunter.md). Sin token el webhook responde 503.
       HUNTER_WEBHOOK_TOKEN: ${HUNTER_WEBHOOK_TOKEN:-}
       HUNTER_ALLOWED_IPS: ${HUNTER_ALLOWED_IPS:-}
       TRACKING_LIVE_SECONDS: ${TRACKING_LIVE_SECONDS:-120}
@@ -102,11 +117,9 @@ services:
       OPERATIONS_AUTO_START_GRACE_MINUTES: ${OPERATIONS_AUTO_START_GRACE_MINUTES:-20}
       OPERATIONS_AUTO_FINISH_AFTER_MINUTES: ${OPERATIONS_AUTO_FINISH_AFTER_MINUTES:-30}
 
-  # Túnel público opcional (ngrok) para pruebas sin dominio propio.
-  # Actívalo con COMPOSE_PROFILES=tunnel + NGROK_AUTHTOKEN + NGROK_URL en el entorno.
-  # Apunta directo a la API (no pasa por Traefik), así que no necesita dominio en Dokploy.
   # Panel administrativo (Next.js). Habla con la API por la red interna.
   web:
+    logging: *logging
     build:
       context: ./apps/web
     restart: unless-stopped
@@ -117,6 +130,7 @@ services:
 
   # Entrada única: /panel → web, el resto → API (ver deploy/gateway/Caddyfile).
   gateway:
+    logging: *logging
     build:
       context: ./deploy/gateway
     restart: unless-stopped
@@ -127,7 +141,32 @@ services:
       - api
       - web
 
+  # Respaldo diario con retención. Ver docs/operacion.md (copiar fuera del servidor y restaurar).
+  backup:
+    logging: *logging
+    build:
+      context: ./deploy/backup
+    restart: unless-stopped
+    init: true
+    environment:
+      TZ: America/Guayaquil
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-ups_go}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      PGDATABASE: ${POSTGRES_DB:-ups_go}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_HOUR: ${BACKUP_HOUR:-03}
+    volumes:
+      - ups_go_backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Túnel público opcional (ngrok) para pruebas sin dominio propio.
+  # Actívalo con COMPOSE_PROFILES=tunnel + NGROK_AUTHTOKEN + NGROK_URL en el entorno.
+  # Apunta al gateway sin pasar por Traefik, así que no necesita dominio en Dokploy.
   ngrok:
+    logging: *logging
     image: ngrok/ngrok:latest
     profiles: ["tunnel"]
     restart: unless-stopped
@@ -136,5 +175,7 @@ services:
       NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:?Define NGROK_AUTHTOKEN}
     depends_on:
       - gateway
+
 volumes:
   ups_go_pgdata:
+  ups_go_backups:

@@ -6,7 +6,7 @@
 # La imagen conserva todas las dependencias (incluida la CLI de Prisma) para
 # poder ejecutar `prisma migrate deploy` y los seeds desde el mismo artefacto.
 
-ARG NODE_VERSION=20
+ARG NODE_VERSION=22
 
 # ── Base: Node + OpenSSL (requerido por el motor de Prisma) + pnpm ─────────────
 FROM node:${NODE_VERSION}-bookworm-slim AS base

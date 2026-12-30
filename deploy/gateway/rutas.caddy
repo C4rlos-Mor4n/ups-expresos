@@ -1,0 +1,29 @@
+# Rutas compartidas por los dos modos del gateway (Caddyfile y Caddyfile.https).
+#   /panel*  → panel administrativo (Next.js, web:3001)
+#   resto    → API NestJS (app móvil, webhook Hunter, /health) en api:3000
+(ups_go) {
+	# Log de acceso en stdout (docker logs / Dokploy): método, ruta, estado, IP real y duración.
+	# No registra cabeceras ni cuerpos, y se oculta ?api_key= de la URL, así que la API key
+	# del webhook no queda en el log.
+	log {
+		output stdout
+		format filter {
+			wrap console
+			request>headers delete
+			request>tls delete
+			request>uri query {
+				replace api_key REDACTED
+			}
+		}
+	}
+	encode gzip
+	request_body {
+		max_size 2MB
+	}
+	handle /panel* {
+		reverse_proxy web:3001
+	}
+	handle {
+		reverse_proxy api:3000
+	}
+}

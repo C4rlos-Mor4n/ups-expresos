@@ -1,0 +1,19 @@
+# Modo HTTPS DIRECTO (docker-compose.https.yml): el servidor está expuesto a Internet y Caddy
+# termina el TLS. Obtiene y renueva solo el certificado de Let's Encrypt para PUBLIC_DOMAIN;
+# necesita que el dominio apunte al servidor y los puertos 80 y 443 abiertos desde Internet.
+#
+# Aquí NO hay trusted_proxies: el cliente llega directo y su X-Forwarded-For no es confiable
+# (se descarta). Por eso este modo usa TRUST_PROXY_HOPS=1.
+#
+# Certificado propio de la universidad: TLS_DIRECTIVE="tls /certs/fullchain.pem /certs/privkey.pem"
+{
+	admin off
+}
+
+import rutas.caddy
+
+{$PUBLIC_DOMAIN} {
+	{$TLS_DIRECTIVE}
+	header Strict-Transport-Security "max-age=31536000"
+	import ups_go
+}

@@ -1,0 +1,28 @@
+# Override para un servidor PROPIO expuesto a Internet (sin Dokploy, Traefik ni ngrok):
+# publica 80/443 y deja que el gateway gestione el certificado HTTPS.
+#
+#   PUBLIC_DOMAIN=upsgo.ejemplo.edu.ec   (en .env)
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+services:
+  api:
+    environment:
+      # Solo hay un proxy (el gateway) entre Internet y la API.
+      TRUST_PROXY_HOPS: 1
+
+  gateway:
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.https", "--adapter", "caddyfile"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?Define PUBLIC_DOMAIN en .env}
+      # Vacío = certificado automático. Con certificado propio ver deploy/gateway/Caddyfile.https.
+      TLS_DIRECTIVE: ${TLS_DIRECTIVE:-}
+    volumes:
+      - ups_go_caddy_data:/data
+      - ${TLS_CERTS_DIR:-./deploy/certs}:/certs:ro
+
+volumes:
+  # Certificados y cuenta ACME: si se pierde, Let's Encrypt puede limitar la reemisión.
+  ups_go_caddy_data:

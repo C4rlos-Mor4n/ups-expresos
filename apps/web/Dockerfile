@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # UPS GO — Panel administrativo (Next.js standalone). Contexto: apps/web.
-ARG NODE_VERSION=20
+ARG NODE_VERSION=22
 
 FROM node:${NODE_VERSION}-bookworm-slim AS base
 RUN corepack enable && corepack prepare pnpm@10.34.5 --activate
