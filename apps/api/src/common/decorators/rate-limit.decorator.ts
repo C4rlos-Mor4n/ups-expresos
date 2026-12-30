@@ -1,8 +1,11 @@
 import { SetMetadata } from '@nestjs/common';
 
 export interface RateLimitRule {
-  /** `email`: campo `email` del cuerpo. `ip`: dirección del cliente. */
-  by: 'email' | 'ip';
+  /**
+   * `email`: campo `email` del cuerpo. `ip`: dirección del cliente. `email-ip`: la combinación, para que
+   * un tercero no agote desde otra red el límite del dueño del correo.
+   */
+  by: 'email' | 'ip' | 'email-ip';
   limit: number;
   /** Ventana en milisegundos. */
   ttl: number;

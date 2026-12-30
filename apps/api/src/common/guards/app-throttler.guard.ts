@@ -20,9 +20,21 @@ function emailOf(body: unknown): string | null {
  */
 @Injectable()
 export class AppThrottlerGuard extends ThrottlerGuard {
-  protected override getTracker(request: Request & { user?: JwtPayload }): Promise<string> {
+  protected override async getTracker(request: Request & { user?: JwtPayload }): Promise<string> {
     const userId = request.user?.sub;
-    return Promise.resolve(userId ? `user:${userId}` : `ip:${request.ip}`);
+    return userId ? `user:${userId}` : this.ipOf(request);
+  }
+
+  /** La clase base agrupa IPv6 por /64: un solo cliente dispone de todas las direcciones de su bloque. */
+  private async ipOf(request: Request): Promise<string> {
+    return `ip:${await super.getTracker(request)}`;
+  }
+
+  private async trackerFor(by: RateLimitRule['by'], request: Request): Promise<string | null> {
+    if (by === 'ip') return this.ipOf(request);
+    const email = emailOf(request.body);
+    if (!email || by === 'email') return email;
+    return `${email}|${await this.ipOf(request)}`;
   }
 
   override async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -37,7 +49,7 @@ export class AppThrottlerGuard extends ThrottlerGuard {
     const request = context.switchToHttp().getRequest<Request>();
     const response = context.switchToHttp().getResponse<Response>();
     for (const { by, limit, ttl } of rules) {
-      const tracker = by === 'email' ? emailOf(request.body) : (request.ip ?? null);
+      const tracker = await this.trackerFor(by, request);
       // Sin correo utilizable no hay nada que contar: la validación del DTO responderá 400.
       if (!tracker) continue;
       const name = `${by}-${ttl}`;

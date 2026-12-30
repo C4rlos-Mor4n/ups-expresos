@@ -327,6 +327,8 @@ no renombrar ni quitar los existentes.
   proveedor con clave.
 - **Conductor que olvida finalizar.** Con `OPERATIONS_AUTO_RUN=off` el recorrido queda abierto y la ubicación visible.
   `schedule_with_gps` lo cierra solo.
+- **Horarios temporales** (exámenes): no se hacen con un calendario corto, el sistema lo rechaza porque dejaría la línea
+  sin horario al terminar. Se hacen con excepciones por fecha, hoy solo desde la API.
 - **Panel sin editor de rutas ni de horas.** Campus, líneas, recorridos y horas se cargan por la API o el dataset.
 - **iOS** sin probar en dispositivo; requiere cuenta de Apple Developer.
 - Sin hora estimada de llegada por tráfico ni notificaciones push.

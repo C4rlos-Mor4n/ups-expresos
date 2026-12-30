@@ -13,6 +13,7 @@ umask 077
 DIR=/backups
 KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
 HOUR="${BACKUP_HOUR:-03}"
+HOUR="${HOUR#0}"; HOUR="${HOUR:-0}"   # "08" sería octal inválido para el shell; "0" y "00" son medianoche
 
 log() { echo "$(date '+%F %T') backup: $*"; }
 
@@ -40,11 +41,12 @@ case "${1:-loop}" in
     log "restaurado $(basename "$file")"
     ;;
   loop)
+    rm -f "$DIR"/.ups_go-*.tmp   # restos de un respaldo interrumpido
     once || true
     while :; do
       # Segundos hasta la próxima HOUR:00.
       now=$(( $(date +%s) - $(date -d "$(date +%F) 00:00:00" +%s) ))
-      wait=$(( ${HOUR#0} * 3600 - now ))
+      wait=$(( HOUR * 3600 - now ))
       [ "$wait" -gt 0 ] || wait=$(( wait + 86400 ))
       sleep "$wait" & wait $! || true
       once || true

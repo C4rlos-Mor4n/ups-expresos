@@ -36,9 +36,9 @@ export class AuthController {
   // Por IP es holgado (todo el campus sale por la misma); por correo es estricto: evita el bombardeo de
   // un buzón y que pedir códigos nuevos reinicie los intentos del OTP sin límite.
   @Public()
-  @Throttle({ default: { limit: 60, ttl: MINUTE } })
+  @Throttle({ default: { limit: 120, ttl: MINUTE } })
   @RateLimit(
-    { by: "ip", limit: 1000, ttl: HOUR },
+    { by: "ip", limit: 2000, ttl: HOUR },
     { by: "email", limit: 3, ttl: MINUTE },
     { by: "email", limit: 12, ttl: HOUR },
   )
@@ -63,8 +63,8 @@ export class AuthController {
   @Public()
   @Throttle({ default: { limit: 120, ttl: MINUTE } })
   @RateLimit(
-    { by: "email", limit: 5, ttl: MINUTE },
-    { by: "email", limit: 30, ttl: HOUR },
+    { by: "email-ip", limit: 5, ttl: MINUTE },
+    { by: "email", limit: 60, ttl: HOUR },
   )
   @Post("verify-code")
   @ApiOperation({ summary: "Verify OTP and obtain access/refresh tokens" })

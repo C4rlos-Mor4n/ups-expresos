@@ -15,8 +15,8 @@ alguna queda abierta o accesible para otro rol.
 |---|---|---|
 | `GET /health` | Salud del servicio **incluida la base**: 503 si PostgreSQL no contesta en 3 s. | 60/min por IP |
 | `GET /health/db` | Solo la conexión a la base. | 60/min por IP |
-| `POST /auth/request-code` | Envía un OTP por correo. 503 si el servidor SMTP falla. | Por correo: 3/min y 12/h. Por IP: 60/min y 1000/h |
-| `POST /auth/verify-code` | Verifica el OTP y entrega tokens. | Por correo: 5/min y 30/h. Por IP: 120/min |
+| `POST /auth/request-code` | Envía un OTP por correo. 503 si el servidor SMTP falla. | Por correo: 3/min y 12/h. Por IP: 120/min y 2000/h |
+| `POST /auth/verify-code` | Verifica el OTP y entrega tokens. | Por correo e IP: 5/min. Por correo: 60/h. Por IP: 120/min |
 | `POST /auth/refresh` | Rota el refresh token. | 1200/min por IP |
 | `POST /integrations/hunter/dataforward` (`/events`, `/alerts`) | Webhook Hunter. No usa JWT: API key `HUNTER_WEBHOOK_TOKEN` en `X-API-Key`. | 1200/min por IP |
 

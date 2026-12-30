@@ -8,6 +8,7 @@ import { createTestApp } from '../../../test/helpers/e2e.helper';
 import { PrismaService } from '../../database/prisma.service';
 import { guayaquilToday } from '../operational/operational-time.functions';
 import { shiftCivilDate } from './schedule-dates.functions';
+import { OperationalService } from '../operational/operational.service';
 import { ScheduleMaintenanceService } from './schedule-maintenance.service';
 import { ScheduledDepartureMaterializerService } from './scheduled-departure-materializer.service';
 
@@ -337,6 +338,45 @@ describeIntegration('Schedule maintenance PostgreSQL integration', () => {
       expect(departures.filter((row) => row.serviceCalendarId === next)).toHaveLength(20);
       const exception = await prisma.serviceException.findFirstOrThrow({ where: { serviceCalendarId: next } });
       expect(exception.status).toBe(ServiceExceptionStatus.PUBLISHED);
+    });
+
+    it('refuses a temporary calendar that would leave the line without a schedule', async () => {
+      const line = await createLine();
+      const current = await createCalendar(line, day(-10), day(200));
+      await maintenance.run();
+      const before = await departuresOf(line.id);
+      const temporary = await createCalendar(line, day(5), day(10), { status: SchedulePublicationStatus.DRAFT, autoRenew: false });
+
+      const response = await api('post', `calendars/${temporary}/publish`).expect(409);
+      expect(response.body.message).toContain('CALENDAR_ENDS_BEFORE_CURRENT');
+      expect(await validUntilOf(current)).toBe(day(200));
+      expect(await departuresOf(line.id)).toHaveLength(before.length);
+    });
+
+    it('a replacement with automatic renewal inherits the end of the previous calendar', async () => {
+      const line = await createLine();
+      await createCalendar(line, day(-10), day(200));
+      await maintenance.run();
+      const next = await createCalendar(line, day(5), day(10), { status: SchedulePublicationStatus.DRAFT });
+
+      await api('post', `calendars/${next}/publish`).expect(200);
+      expect(await validUntilOf(next)).toBe(day(200));
+      expect(await departuresOf(line.id)).toHaveLength(31);
+    });
+
+    it('hides from students a replaced departure whose only assignment was cancelled', async () => {
+      const line = await createLine();
+      await createCalendar(line, day(-10), day(200));
+      await maintenance.run();
+      await assignBus(line.id, day(12));
+      await prisma.serviceAssignment.updateMany({ where: { scheduledDeparture: { serviceLineId: line.id } }, data: { status: 'CANCELLED' } });
+      const next = await createCalendar(line, day(10), day(200), { status: SchedulePublicationStatus.DRAFT });
+      await api('post', `calendars/${next}/publish`).expect(200);
+
+      const stored = (await departuresOf(line.id)).filter((row) => isoDate(row.serviceDate) === day(12));
+      expect(stored).toHaveLength(2);
+      const visible = await app.get(OperationalService).getStudentDepartures(line.id, day(12), undefined);
+      expect(visible).toHaveLength(1);
     });
 
     it('refuses to publish over a calendar that starts later', async () => {

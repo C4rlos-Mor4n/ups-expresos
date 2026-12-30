@@ -42,6 +42,7 @@ interface HolidayResult {
 
 function scheduleError(error: unknown): string {
   const message = (error as Error).message;
+  if (message.includes("CALENDAR_ENDS_BEFORE_CURRENT")) return "Este calendario termina antes que el vigente y dejaría la línea sin horario. Si es un reemplazo definitivo, activa la renovación automática.";
   if (message.includes("CALENDAR_OVERLAP")) return "Otro calendario publicado de esta línea cubre parte de esas fechas. Ajusta las fechas o archiva el otro calendario.";
   if (message.includes("validUntil must be after")) return "La nueva fecha de fin debe ser posterior a la actual.";
   return friendlyError(message);
@@ -99,7 +100,7 @@ export default function SchedulesPage() {
 
   const lifecycle = async (calendar: Calendar, action: "publish" | "archive") => {
     const question = action === "publish"
-      ? `¿Publicar “${calendar.name}”? Si otro calendario publicado sigue vigente, terminará el día antes de que empiece este (${calendar.validFrom.slice(0, 10)}).`
+      ? `¿Publicar “${calendar.name}”? Si otro calendario publicado sigue vigente, terminará el día antes de que empiece este (${calendar.validFrom.slice(0, 10)})${calendar.autoRenew ? " y este lo reemplazará de forma definitiva" : ""}.`
       : `¿Archivar “${calendar.name}”? No se puede deshacer.${calendar.status === "PUBLISHED" ? " Se retirarán sus próximas salidas sin bus asignado." : ""}`;
     if (!confirm(question)) return;
     setActionError(null);

@@ -234,8 +234,12 @@ export class AdminScheduleService {
     const { published, trimmed } = await this.prisma.$transaction(async (tx) => {
       await lockLineCalendars(tx, calendar.serviceLineId);
       const trimmed = await this.trimPredecessors(tx, calendar);
+      // Con renovación automática es un reemplazo definitivo: hereda el final del anterior para que
+      // no haya un hueco hasta el siguiente ciclo de mantenimiento.
+      const inherited = trimmed.map((change) => toCivilDate(change.from)).filter((until) => until > calendar.validUntil);
+      const validUntil = inherited.length > 0 ? new Date(Math.max(...inherited.map(Number))) : undefined;
       await tx.schedulePattern.updateMany({ where: { serviceCalendarId: id, exceptionId: null }, data: { status: SchedulePublicationStatus.PUBLISHED } });
-      const published = await tx.serviceCalendar.update({ where: { id }, data: { status: SchedulePublicationStatus.PUBLISHED }, include: calendarInclude });
+      const published = await tx.serviceCalendar.update({ where: { id }, data: { status: SchedulePublicationStatus.PUBLISHED, validUntil }, include: calendarInclude });
       return { published, trimmed };
     });
     await this.auditLogsService.logAction(actorId, 'PUBLISH', 'ServiceCalendar', id);
@@ -605,6 +609,12 @@ export class AdminScheduleService {
     });
     const later = overlapping.find((other) => other.validFrom >= calendar.validFrom);
     if (later) throw calendarOverlap(later);
+    // Un calendario temporal (exámenes, una semana especial) no puede reemplazar al vigente: al
+    // recortarlo, la línea quedaría sin horario desde que termine el temporal.
+    const longer = overlapping.find((other) => other.validUntil > calendar.validUntil);
+    if (longer && !calendar.autoRenew) {
+      throw new ConflictException(`CALENDAR_ENDS_BEFORE_CURRENT: "${longer.name}" runs until ${isoDate(longer.validUntil)}; the line would be left without a schedule`);
+    }
 
     const to = shiftCivilDate(isoDate(calendar.validFrom), -1);
     for (const other of overlapping) {

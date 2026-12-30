@@ -98,6 +98,9 @@ Como las salidas se generan con 30 días de anticipación, un feriado casi siemp
 cancelar una excepción, publicar, extender o archivar un calendario, `DepartureReconcilerService` ajusta las salidas de
 hoy en adelante:
 
+  Con renovación automática el nuevo es un reemplazo definitivo y hereda la fecha final del anterior. Sin ella, si
+  terminaría antes que el vigente, responde 409 `CALENDAR_ENDS_BEFORE_CURRENT`: la línea quedaría sin horario. Para un
+  cambio de pocos días usa excepciones, no otro calendario.
 - retira las que el horario vigente ya no incluye, solo si **no tienen ninguna asignación**;
 - crea las que faltan;
 - conserva las que tienen asignaciones (también canceladas) y las devuelve en `departures.retained`. **El estudiante las
@@ -138,7 +141,7 @@ todas completadas                 → COMPLETED
 
 ## Datos de referencia
 
-[`docs/ups_go_routes_reference_guayaquil.json`](../ups_go_routes_reference_guayaquil.json): 2 campus
+[`docs/ups_go_routes_reference_guayaquil.json`](../../apps/api/prisma/data/ups_go_routes_reference_guayaquil.json): 2 campus
 (María Auxiliadora y Centenario), 3 líneas, 4 relaciones campus-línea, 7 recorridos, 14 paradas, 3 calendarios,
 12 patrones, 53 horas, 349 tiempos de parada. Sirve para desarrollo, QA y demos. Las coordenadas de varias paradas son
 aproximadas. Los buses, placas y conductores del showcase son sintéticos, no flota oficial.

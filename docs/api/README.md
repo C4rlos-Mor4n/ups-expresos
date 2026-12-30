@@ -70,6 +70,7 @@ El identificador sale del usuario ya verificado, así que un token inventado no 
 - General: `THROTTLE_LIMIT` por `THROTTLE_TTL`, para cada usuario y cada ruta.
 - OTP: `@RateLimit` añade un límite estricto **por correo** (evita adivinar el código o bombardear un buzón aunque se
   usen muchas IP) y deja uno holgado por IP. Los valores están en `auth.controller.ts`.
+- IPv6 se agrupa por bloque /64: un solo cliente dispone de todas esas direcciones.
 - Costo asumido: quien conozca un correo puede agotar su límite y retrasar su próximo ingreso (como máximo 1 h). No
   afecta a las sesiones ya abiertas.
 - Los contadores viven en memoria (`MemoryThrottlerStorage`): sirven para **una sola instancia** y se reinician con la

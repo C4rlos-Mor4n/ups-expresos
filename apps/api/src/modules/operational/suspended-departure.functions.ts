@@ -1,16 +1,18 @@
 import {
   Direction,
   Prisma,
+  SchedulePublicationStatus,
   ServiceAssignmentStatus,
   ServiceExceptionEffect,
   ServiceExceptionStatus,
 } from "@prisma/client";
 
 /**
- * Salidas suspendidas por un día sin servicio (feriado): su calendario tiene un NO_SERVICE publicado
- * para esa fecha y no les queda ninguna asignación activa ni recorrido.
+ * Salidas que el horario vigente ya no incluye y que no tienen asignación activa ni recorrido: su
+ * calendario tiene un NO_SERVICE publicado para esa fecha (feriado), está archivado o dejó de cubrirla
+ * porque otro lo reemplazó.
  *
- * Al publicar un feriado se borran las salidas sin asignaciones, pero las que tuvieron una (aunque
+ * Al publicar un feriado o cambiar de calendario se borran las salidas sin asignaciones, pero las que tuvieron una (aunque
  * esté cancelada) se conservan por la clave foránea. El estudiante no debe verlas. Si la asignación
  * sigue ASSIGNED la salida se muestra: la administración decidió mantener ese servicio.
  *
@@ -34,6 +36,9 @@ export function suspendedDepartureWhere(
       },
     },
     OR: [
+      { serviceCalendar: { status: SchedulePublicationStatus.ARCHIVED } },
+      { serviceCalendar: { validUntil: { lt: serviceDate } } },
+      { serviceCalendar: { validFrom: { gt: serviceDate } } },
       {
         serviceCalendar: {
           exceptions: { some: { ...published, effect, direction } },

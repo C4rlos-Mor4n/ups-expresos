@@ -222,14 +222,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate docker compose files
-        env:
-          POSTGRES_PASSWORD: ci
-          JWT_ACCESS_SECRET: ci
-          JWT_REFRESH_SECRET: ci
-          PUBLIC_DOMAIN: example.com
-          NGROK_URL: https://example.com
-          NGROK_AUTHTOKEN: ci
+        # Con .env.example tal cual, como lo haría quien sigue la guía por primera vez.
         run: |
+          cp .env.example .env
+          sed -i 's/^PUBLIC_DOMAIN=.*/PUBLIC_DOMAIN=example.com/' .env
           docker compose config -q
           docker compose -f docker-compose.yml -f docker-compose.local.yml config -q
           docker compose -f docker-compose.yml -f docker-compose.https.yml config -q

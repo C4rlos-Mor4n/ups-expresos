@@ -70,7 +70,7 @@ Docker copia `assets/`. Si el archivo falta, el correo sale igual con el nombre 
 |--------|-------|---------|
 | 400 | Dominio de email no permitido | `Email domain is not allowed` |
 | 400 | Email invalido | Error de validacion del DTO |
-| 429 | Limite excedido: por correo 3/min y 12/h; por IP 60/min y 1000/h | `ThrottlerException: Too Many Requests` |
+| 429 | Limite excedido: por correo 3/min y 12/h; por IP 120/min y 2000/h | `ThrottlerException: Too Many Requests` |
 | 503 | El servidor de correo no respondio | `No pudimos enviar el código de verificación…` |
 
 ### Notas
@@ -126,7 +126,7 @@ Content-Type: application/json
 |--------|-------|---------|
 | 401 | Codigo invalido o expirado | `Invalid or expired verification code` |
 | 401 | Maximo de intentos excedido | `Maximum verification attempts exceeded` |
-| 429 | Limite excedido: por correo 5/min y 30/h; por IP 120/min | `ThrottlerException: Too Many Requests` |
+| 429 | Limite excedido: por correo e IP 5/min; por correo 60/h; por IP 120/min | `ThrottlerException: Too Many Requests` |
 
 ### Notas
 
