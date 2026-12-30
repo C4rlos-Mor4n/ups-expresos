@@ -64,19 +64,13 @@ pnpm prisma migrate deploy
 pnpm exec jest --config ./test/jest-e2e.json
 ```
 
-## Datos de referencia y showcase
+## Datos de referencia
 
 `pnpm prisma:seed:reference` carga el dataset aprobado de
-`apps/api/prisma/data/ups_go_routes_reference_guayaquil.json` en una base local aislada.
+`apps/api/prisma/data/ups_go_routes_reference_guayaquil.json`. Usa una base distinta para integración y E2E: esas pruebas
+crean y borran datos.
 
-`pnpm prisma:seed:demo` y `pnpm prisma:reset:demo` solo operan sobre datos
-marcados `UPS-GO-DEMO`; el reset exige confirmación y se bloquea en producción.
-
-`pnpm qa:showcase:reset` exige `CONFIRM_LOCAL_QA_RESET=YES`, rechaza producción
-y debe apuntar exclusivamente a una base local descartable.
-
-No uses la base de showcase para pruebas de integración ni para E2E. Las
-pruebas deben usar PostgreSQL de test separado y nunca modificar la base real.
+Prueba de carga (solo local): [`../operacion.md`](../operacion.md#capacidad-medida).
 
 ## Mobile
 

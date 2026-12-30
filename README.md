@@ -2,7 +2,10 @@
 
 Plataforma institucional de transporte de la Universidad Politécnica Salesiana (Guayaquil): los estudiantes consultan
 campus, líneas, salidas y buses asignados; los conductores ejecutan el servicio que se les asignó; la administración
-(panel web, en construcción) configura y opera todo desde la API.
+opera todo desde el panel web. Los buses reportan su posición por GPS (Hunter).
+
+**¿Vas a mantener el proyecto?** Empieza por el [mapa del sistema](./docs/MAPA_DEL_SISTEMA.md). ¿Vas a operar el servidor?
+La [guía de operación](./docs/operacion.md).
 
 ## Estructura
 
@@ -10,22 +13,22 @@ campus, líneas, salidas y buses asignados; los conductores ejecutan el servicio
 |---|---|
 | [`apps/api`](./apps/api) | Backend NestJS + Prisma + PostgreSQL. |
 | [`apps/mobile`](./apps/mobile) | App Expo / React Native (Student y Driver). |
+| [`apps/web`](./apps/web) | Panel administrativo Next.js, servido en `/panel`. |
+| [`deploy`](./deploy) | Gateway (Caddy) y respaldos. |
 | [`docs`](./docs/README.md) | Documentación: `api/`, `app/`, `web/` e `history/`. |
-| [`scripts`](./scripts) | `dev-stack.sh`: stack de desarrollo local (BD, emulador, API, Metro). |
-| [`docker-compose.yml`](./docker-compose.yml) | Despliegue de la API (PostgreSQL + migraciones + API). |
-
-El panel administrativo web **aún no existe**; ver [`docs/web`](./docs/web/README.md).
+| [`scripts`](./scripts) | `dev-stack.sh` (desarrollo local con emulador) y `carga/` (prueba de carga local). |
+| [`docker-compose.yml`](./docker-compose.yml) | Despliegue completo. |
 
 ## Inicio rápido
 
-### Desplegar la API con Docker
+### Desplegar con Docker
 
 ```bash
 cp .env.example .env            # completa secretos, SMTP y dominios
-docker compose up -d --build    # postgres + migraciones + API (puerto interno 3000, tras reverse proxy)
+docker compose up -d --build    # entrada: servicio gateway, puerto 80
 ```
 
-Guía completa (Dokploy, respaldo, verificación): [`docs/api/deployment.md`](./docs/api/deployment.md).
+Guía completa (HTTPS, Dokploy, respaldos, averías): [`docs/operacion.md`](./docs/operacion.md).
 
 ### Desarrollo de la API
 
@@ -59,10 +62,11 @@ Los `.env` reales no se versionan. Referencia de cada variable: [`docs/api/confi
 ## Calidad
 
 CI (`.github/workflows/ci.yml`) ejecuta, para la API, migraciones, integraciones contra PostgreSQL, lint, typecheck, build,
-pruebas, contrato OpenAPI y verificación de tipos generados; y, para la app, `npm run verify` y exportación Android.
+pruebas, contrato OpenAPI y verificación de tipos generados; para la app, `npm run verify` y exportación Android; para el panel, `pnpm verify`; y valida los archivos de despliegue.
 Reglas de contribución: [`docs/api/conventions.md`](./docs/api/conventions.md) y [`docs/app/conventions.md`](./docs/app/conventions.md).
 
 ## Estado
 
-App Student/Driver y API de operación y de horarios funcionales. Pendientes: panel web, GPS en tiempo real (Hunter),
-ETA y notificaciones push. Resumen en [`docs/README.md`](./docs/README.md).
+App, API, panel web, GPS en tiempo real, horarios autorrenovables y despliegue funcionales. No hay hora estimada de
+llegada por tráfico ni notificaciones push. Límites conocidos:
+[mapa del sistema](./docs/MAPA_DEL_SISTEMA.md#11-límites-conocidos).

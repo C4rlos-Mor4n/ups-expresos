@@ -8,7 +8,7 @@ estudiantes/conductores y administración. Código en [`apps/api`](../../apps/ap
 | Capa | Tecnología |
 |---|---|
 | Lenguaje | TypeScript (modo `strict`, `noUncheckedIndexedAccess`) |
-| Runtime | Node.js 20 |
+| Runtime | Node.js 22 |
 | Framework | NestJS 11 (monolito modular) |
 | Base de datos | PostgreSQL 17 + Prisma 6 (`prisma-client-js`, motor `classic`) |
 | Validación | `class-validator` / `class-transformer` (DTOs) y `zod` (variables de entorno) |
@@ -33,18 +33,19 @@ bloqueos advisory de la asignación de servicios.
 ```text
 src/
   main.ts                bootstrap (helmet, CORS, ValidationPipe, filtro global, Swagger)
-  app.module.ts          composición; guards globales: JWT → Roles → Throttler
+  app.module.ts          composición; guards globales: JWT → límite de solicitudes → rol
   config/                esquema zod de entorno, tipado de configuración, Swagger
   common/                decoradores (@Public, @Roles, @CurrentUser), guards, filtro de errores, paginación
   database/              PrismaModule / PrismaService
   modules/
     auth/                OTP, sesiones, JWT, proveedores de correo (SMTP / desarrollo)
     health/              /health y /health/db
+    admin/               resumen, usuarios y consulta de auditoría para el panel
     audit-logs/          escritura de bitácora de acciones administrativas
     stops/               CRUD de paradas (Admin)
     vehicles/            CRUD de buses (Admin)
     drivers/             CRUD de conductores (Admin)
-    calendar/            CalendarResolver, materializador de salidas y API de horarios (Admin)
+    calendar/            resolución de horarios, generación y renovación automática de salidas, API de horarios (Admin)
     operational/         Student, Driver y planificación operativa (Admin)
     tracking/            Hunter DataForward (webhook), última posición, vistas en vivo, operación automática
 ```
@@ -116,12 +117,13 @@ recibir el código OTP en la respuesta de `POST /auth/request-code` (solo desarr
 | `prisma:validate / generate / migrate / studio` | Utilidades de Prisma. |
 | `prisma:seed` | Seed base: usuarios `SUPER_ADMIN` de `SUPER_ADMIN_EMAILS`. |
 | `prisma:seed:reference` | Carga el dataset de referencia de Guayaquil y materializa salidas. |
-| `prisma:seed:demo` / `prisma:reset:demo` | Dataset de demostración etiquetado `UPS-GO-DEMO`. |
-| `qa:showcase:reset` | Reconstruye el showcase de QA (destructivo, solo local; exige `CONFIRM_LOCAL_QA_RESET=YES`). |
+| `departures:materialize` | Genera salidas para un rango. Normalmente no hace falta: la API lo hace sola. |
+| `tracking:simulate` | Simula un bus de Hunter contra una API local. |
 | `export:openapi`, `generate:mobile-contracts`, `verify:mobile-contracts`, `test:openapi` | Contrato OpenAPI y tipos de la app. |
 
 ## Documentos relacionados
 
+- [`../MAPA_DEL_SISTEMA.md`](../MAPA_DEL_SISTEMA.md) — visión completa de la plataforma.
 - [`domain.md`](./domain.md) — modelo de datos y reglas de negocio.
 - [`endpoints.md`](./endpoints.md) — superficie HTTP y quién la consume.
 - [`auth-flow.md`](./auth-flow.md) y [`auth-client-guide.md`](./auth-client-guide.md) — flujo de autenticación.

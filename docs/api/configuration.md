@@ -32,6 +32,7 @@ Plantillas: [`apps/api/.env.example`](../../apps/api/.env.example) (desarrollo) 
 | `HUNTER_ALLOWED_IPS` | No | vacío | IPs de origen permitidas para el webhook (coma). |
 | `TRACKING_LIVE_SECONDS` / `TRACKING_STALE_SECONDS` | No | `120` / `900` | Antigüedad para "en vivo" y "última ubicación conocida". |
 | `TRACKING_HISTORY_DAYS` | No | `30` | Días de historial de posiciones. |
+| `SCHEDULE_HORIZON_DAYS` | No | `30` | Días de salidas que se mantienen generados; también activa la renovación de calendarios. `0` = apagado, máximo 180. |
 | `OPERATIONS_AUTO_RUN` | No | `off` | `off`, `schedule` o `schedule_with_gps`: inicio/cierre automático de recorridos ([tracking](./tracking-hunter.md)). |
 | `OPERATIONS_AUTO_START_GRACE_MINUTES` / `OPERATIONS_AUTO_FINISH_AFTER_MINUTES` | No | `20` / `30` | Ventana para iniciar automáticamente y margen para cerrar recorridos olvidados. |
 | `SWAGGER_PATH` | No | `docs` | Ruta de Swagger UI. |
@@ -53,8 +54,6 @@ No forman parte de la configuración de la aplicación:
 | Variable | Uso |
 |---|---|
 | `API_ENV_FILE` | Ruta de un `.env` alternativo (E2E). |
-| `CONFIRM_LOCAL_QA_RESET=YES` | Habilita `pnpm qa:showcase:reset`. |
-| `UPS_GO_DEMO_MODE`, `UPS_GO_DEMO_CONFIRM` | Controlan el borrado del dataset demo. |
 | `RUN_*_INTEGRATION` | Activan cada suite de integración (ver [`testing.md`](./testing.md)). |
 
 ## Secretos

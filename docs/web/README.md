@@ -42,7 +42,7 @@ Navegador ──► gateway (Caddy) ──/panel──► web (Next.js, BFF) ─
 | Resumen | Salidas del día, salidas sin bus, recorridos en curso, buses con GPS en vivo, GPS sin vincular, alertas 24 h. | `GET /admin/dashboard` |
 | Monitoreo en vivo | Mapa (Leaflet/OSM) con la flota, estado de cada bus, recorrido en curso, alertas. Refresco 10 s. | `/admin/tracking/fleet`, `/alerts` |
 | Salidas y asignaciones | Por línea, fecha y sentido: ver salidas, asignar 1..N buses (bus + conductor + recorrido), cancelar asignaciones no iniciadas. Conflictos de horario con mensaje claro. | `/admin/operational/service-lines/:id/timetable`, `POST service-assignments`, `POST service-assignments/:id/cancel` |
-| Horarios | Calendarios por línea (vigencia, estado), publicar/archivar (la API valida la publicación), ver horas por sentido y días, **generar salidas** (materialización idempotente). | `/admin/schedules/*` |
+| Horarios | Calendarios por línea (vigencia, estado), renovación automática), publicar/archivar, extender, ver horas por sentido y días, **registrar y anular feriados** (una línea o todas). Las salidas se generan solas; el botón solo las adelanta. | `/admin/schedules/*` |
 | Paradas | Alta/edición con coordenadas y la referencia que ve el estudiante. | `/admin/stops` |
 | Buses | Alta/edición, estado (activo, mantenimiento, inactivo). | `/admin/vehicles` |
 | Conductores | Alta/edición y **acceso a la app** (vincular/quitar correo; quitar revoca la sesión). | `/admin/drivers`, `/:id/account` |
@@ -52,7 +52,7 @@ Navegador ──► gateway (Caddy) ──/panel──► web (Next.js, BFF) ─
 
 **No incluido todavía** (la API no tiene endpoints o es una fase posterior): edición de campus, líneas y recorridos
 (RoutePaths); editor visual de patrones/horas/tiempos por parada (hoy se cargan con la API `/admin/schedules/*` o el
-dataset de referencia); excepciones (feriados) desde la UI; trayecto histórico en el mapa.
+dataset de referencia); feriados por rango de fechas; trayecto histórico en el mapa.
 
 ## Desarrollo
 
@@ -69,4 +69,4 @@ Para ingresar se necesita una cuenta `ADMIN` o `SUPER_ADMIN` (los correos de `SU
 
 `docker-compose.yml` agrega `web` (imagen `apps/web/Dockerfile`, Next standalone) y `gateway`
 (`deploy/gateway`, Caddy). El túnel ngrok (o el dominio) apunta al **gateway**: la app móvil sigue usando la misma
-URL base y el panel queda en `https://<dominio>/panel`. Con gateway + ngrok la API debe usar `TRUST_PROXY_HOPS=2`.
+URL base y el panel queda en `https://<dominio>/panel`. Con Dokploy o ngrok delante del gateway, `TRUST_PROXY_HOPS=2`; ver [`../operacion.md`](../operacion.md).
