@@ -5,13 +5,14 @@ import useSWR from "swr";
 import { fetcher, send } from "@/lib/client/api";
 import { friendlyError, STATUS_LABEL } from "@/lib/format";
 import type { Driver, Paginated } from "@/lib/types";
-import { Badge, Button, EmptyState, ErrorNote, Field, Input, Modal, PageHeader, Select, Table, Td, statusTone } from "@/components/ui";
+import { Badge, Button, EmptyState, ErrorNote, Field, Input, Modal, PageHeader, Pagination, Select, Table, Td, statusTone } from "@/components/ui";
 
 type Draft = { id?: string; name: string; phone: string; licenseNumber: string; status: string };
 const EMPTY: Draft = { name: "", phone: "", licenseNumber: "", status: "ACTIVE" };
 
 export default function DriversPage() {
-  const { data, error, mutate } = useSWR<Paginated<Driver>>("admin/drivers?limit=100", fetcher);
+  const [page, setPage] = useState(1);
+  const { data, error, mutate } = useSWR<Paginated<Driver>>(`admin/drivers?page=${page}&limit=50`, fetcher);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [linking, setLinking] = useState<Driver | null>(null);
   const [email, setEmail] = useState("");
@@ -37,8 +38,9 @@ export default function DriversPage() {
     if (!draft) return;
     const body = {
       name: draft.name.trim(),
-      ...(draft.phone.trim() ? { phone: draft.phone.trim() } : {}),
-      ...(draft.licenseNumber.trim() ? { licenseNumber: draft.licenseNumber.trim() } : {}),
+      // Al editar se envía vacío para poder borrar el dato; al crear se omite.
+      ...(draft.phone.trim() || draft.id ? { phone: draft.phone.trim() } : {}),
+      ...(draft.licenseNumber.trim() || draft.id ? { licenseNumber: draft.licenseNumber.trim() } : {}),
       status: draft.status,
     };
     void run(() => (draft.id ? send("PATCH", `admin/drivers/${draft.id}`, body) : send("POST", "admin/drivers", body)), () => setDraft(null));
@@ -66,6 +68,7 @@ export default function DriversPage() {
       {formError && !draft && !linking ? <div className="mb-4"><ErrorNote error={formError} /></div> : null}
       <Table
         head={["Nombre", "Teléfono", "Licencia", "Acceso a la app", "Estado", ""]}
+        loading={!data && !error}
         empty={data && data.data.length === 0 ? <EmptyState title="Aún no hay conductores" /> : null}
       >
         {(data?.data ?? []).map((d) => (
@@ -92,6 +95,7 @@ export default function DriversPage() {
           </tr>
         ))}
       </Table>
+      {data ? <Pagination page={page} total={data.meta.total} limit={50} onPage={setPage} /> : null}
 
       <Modal open={!!draft} onClose={() => setDraft(null)} title={draft?.id ? "Editar conductor" : "Nuevo conductor"}>
         {draft ? (
@@ -121,7 +125,7 @@ export default function DriversPage() {
           <p className="text-sm text-muted">
             El conductor ingresará a UPS GO con este correo y un código que le llegará al mismo. Si la cuenta ya existe como estudiante, pasa a conductor.
           </p>
-          <Field label="Correo del conductor"><Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nombre@gmail.com" /></Field>
+          <Field label="Correo del conductor"><Input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nombre@gmail.com" /></Field>
           {formError ? <ErrorNote error={formError} /> : null}
           <div className="flex justify-end gap-2">
             <Button type="button" tone="outline" onClick={() => setLinking(null)}>Cancelar</Button>

@@ -2,23 +2,29 @@
 
 import { useState } from "react";
 import useSWR from "swr";
-import { fetcher, send } from "@/lib/client/api";
+import { allKey, allPagesFetcher, fetcher, send } from "@/lib/client/api";
 import { formatAge, formatDateTime, friendlyError, STATUS_LABEL } from "@/lib/format";
-import type { Paginated, TrackingDevice, Vehicle } from "@/lib/types";
+import type { TrackingDevice, Vehicle } from "@/lib/types";
 import { Badge, Button, Card, EmptyState, ErrorNote, PageHeader, Select, Table, Td, statusTone } from "@/components/ui";
 
 export default function GpsPage() {
   const { data: devices, error, mutate } = useSWR<TrackingDevice[]>("admin/tracking/devices", fetcher, { refreshInterval: 15_000 });
-  const { data: vehicles } = useSWR<Paginated<Vehicle>>("admin/vehicles?limit=100", fetcher);
+  const { data: vehicles } = useSWR<Vehicle[]>(allKey("admin/vehicles"), allPagesFetcher);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const [busy, setBusy] = useState(false);
   const act = async (fn: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true);
     setActionError(null);
     try {
       await fn();
       await mutate();
     } catch (e) {
       setActionError(friendlyError((e as Error).message));
+      await mutate();
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -42,6 +48,7 @@ export default function GpsPage() {
       <ErrorNote error={error} />
       {actionError ? <div className="mb-4"><ErrorNote error={actionError} /></div> : null}
       <Table
+        loading={!devices && !error}
         head={["Equipo", "Último reporte", "Ubicación", "Bus vinculado", "Estado", ""]}
         empty={devices && devices.length === 0 ? <EmptyState title="Ningún GPS ha reportado todavía" message="Cuando Hunter empiece a enviar datos, los equipos aparecerán aquí." /> : null}
       >
@@ -69,9 +76,9 @@ export default function GpsPage() {
               ) : "—"}
             </Td>
             <Td>
-              <Select value={d.vehicle?.id ?? ""} onChange={(e) => bind(d, e.target.value)} className="min-w-[180px]">
+              <Select disabled={busy} aria-label={`Bus vinculado a ${d.alias ?? d.externalId}`} value={d.vehicle?.id ?? ""} onChange={(e) => bind(d, e.target.value)} className="min-w-[180px]">
                 <option value="">Sin vincular</option>
-                {(vehicles?.data ?? []).map((v) => (
+                {(vehicles ?? []).map((v) => (
                   <option key={v.id} value={v.id} disabled={takenBy.has(v.id) && takenBy.get(v.id) !== d.id}>
                     {v.code} · {v.plate}{takenBy.has(v.id) && takenBy.get(v.id) !== d.id ? " (ya tiene GPS)" : ""}
                   </option>
@@ -80,7 +87,7 @@ export default function GpsPage() {
             </Td>
             <Td><Badge tone={d.isActive ? "ok" : "danger"}>{d.isActive ? "En uso" : "Deshabilitado"}</Badge></Td>
             <Td className="text-right">
-              <Button tone="ghost" onClick={() => void act(() => send("PATCH", `admin/tracking/devices/${d.id}`, { isActive: !d.isActive }))}>
+              <Button tone="ghost" disabled={busy} onClick={() => void act(() => send("PATCH", `admin/tracking/devices/${d.id}`, { isActive: !d.isActive }))}>
                 {d.isActive ? "Deshabilitar" : "Habilitar"}
               </Button>
             </Td>

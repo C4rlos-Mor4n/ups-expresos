@@ -24,7 +24,7 @@ export default function StopsPage() {
     setFormError(null);
     const body = {
       name: draft.name.trim(),
-      reference: draft.reference.trim() || undefined,
+      reference: draft.reference.trim() || (draft.id ? "" : undefined),
       latitude: Number(draft.latitude),
       longitude: Number(draft.longitude),
       isActive: draft.isActive,
@@ -49,7 +49,7 @@ export default function StopsPage() {
         actions={<Button tone="gold" onClick={() => { setDraft(EMPTY); setFormError(null); }}>+ Nueva parada</Button>}
       />
       <ErrorNote error={error} />
-      <Table head={["Nombre", "Referencia", "Coordenadas", "Estado", ""]} empty={data && data.data.length === 0 ? <EmptyState title="Aún no hay paradas" /> : null}>
+      <Table loading={!data && !error} head={["Nombre", "Referencia", "Coordenadas", "Estado", ""]} empty={data && data.data.length === 0 ? <EmptyState title="Aún no hay paradas" /> : null}>
         {(data?.data ?? []).map((s) => (
           <tr key={s.id}>
             <Td className="font-semibold">{s.name}</Td>

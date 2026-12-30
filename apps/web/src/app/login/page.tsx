@@ -53,7 +53,7 @@ export default function LoginPage() {
           {step === "email" ? (
             <form onSubmit={requestCode} className="mt-6 space-y-4">
               <Field label="Correo">
-                <Input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nombre@ups.edu.ec" />
+                <Input type="email" required autoFocus autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nombre@ups.edu.ec" />
               </Field>
               <ErrorNote error={error} />
               <Button type="submit" tone="gold" loading={loading} className="w-full">Enviar código</Button>

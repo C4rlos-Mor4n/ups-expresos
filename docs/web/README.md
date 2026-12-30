@@ -17,6 +17,17 @@ Navegador ──► gateway (Caddy) ──/panel──► web (Next.js, BFF) ─
 - **Proxy restringido** `/panel/api/proxy/*`: reenvía a la API con el token del administrador y renueva el access
   token con el refresh si venció. Solo permite rutas `admin/*` y `auth/me` (`guards.ts`, con test).
 - **CSRF**: además de `SameSite`, toda mutación exige `Origin` igual al host del panel.
+- **Renovación de sesión sin cortes**: la API rota el refresh token en cada uso, así que cuando el access token vence y el
+  navegador lanza varias llamadas a la vez, el BFF comparte una única renovación entre todas (`refreshOnce` en `session.ts`).
+  Solo un 401/403 de `auth/refresh` cierra la sesión; un fallo de red o un 5xx de la API no saca al administrador.
+- **Tiempos y errores del BFF**: cada llamada a la API tiene un tope de 20 s; un fallo de red responde 502/504 con mensaje
+  en español. El proxy rechaza cuerpos de más de 256 KB (413).
+- **Cabeceras de seguridad** (`next.config.ts`): CSP propia (solo recursos del panel y los mosaicos de OpenStreetMap),
+  `frame-ancestors 'none'`, HSTS, COOP. La CSP lleva `'unsafe-inline'` en scripts y estilos porque Next hidrata con scripts
+  en línea y Leaflet aplica estilos en línea; si se añade otro origen (otro proveedor de mapas) hay que sumarlo a `img-src`.
+- **Listas completas**: Buses, Conductores, Paradas, Usuarios y Auditoría paginan de verdad; los selectores de bus y conductor
+  (asignar salida, vincular GPS) recorren todas las páginas (`allPagesFetcher`), no se cortan en 100.
+- **Rol**: un `ADMIN` ve las cuentas de administrador sin acciones (la API solo deja a `SUPER_ADMIN` tocarlas).
 - **Solo ADMIN/SUPER_ADMIN**: si una cuenta sin esos roles verifica el código, el BFF cierra la sesión y responde 403.
 - `src/proxy.ts` (antes "middleware") redirige a `/panel/login` si no hay sesión.
 - IP real hacia la API: el BFF envía la IP pública más a la derecha de `X-Forwarded-For` para que el rate limiting

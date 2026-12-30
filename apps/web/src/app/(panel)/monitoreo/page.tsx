@@ -3,10 +3,10 @@
 import { useMemo, useState } from "react";
 import useSWR from "swr";
 import { fetcher } from "@/lib/client/api";
-import { DIRECTION_LABEL, formatAge, formatDateTime, STATUS_LABEL } from "@/lib/format";
+import { DIRECTION_LABEL, escapeHtml, formatAge, formatDateTime, STATUS_LABEL } from "@/lib/format";
 import type { FleetVehicle, TrackingAlert } from "@/lib/types";
 import { FleetMap, type MapBus } from "@/components/fleet-map";
-import { Badge, Card, EmptyState, ErrorNote, PageHeader, statusTone } from "@/components/ui";
+import { Badge, Card, EmptyState, ErrorNote, PageHeader, Spinner, statusTone } from "@/components/ui";
 
 export default function MonitoringPage() {
   const { data: fleet, error } = useSWR<FleetVehicle[]>("admin/tracking/fleet", fetcher, { refreshInterval: 10_000 });
@@ -24,7 +24,7 @@ export default function MonitoringPage() {
           heading: f.position!.heading,
           label: f.vehicle.code,
           tone: f.position!.freshness === "LIVE" ? (f.currentRun ? "live" : "idle") : "stale",
-          popup: `<b>${f.vehicle.code}</b> · ${f.vehicle.plate}<br>${f.currentRun ? `${f.currentRun.serviceLineName} ${f.currentRun.scheduledTime}` : "Sin recorrido en curso"}`,
+          popup: `<b>${escapeHtml(f.vehicle.code)}</b> · ${escapeHtml(f.vehicle.plate)}<br>${f.currentRun ? escapeHtml(`${f.currentRun.serviceLineName} ${f.currentRun.scheduledTime}`) : "Sin recorrido en curso"}`,
         })),
     [fleet],
   );
@@ -38,7 +38,9 @@ export default function MonitoringPage() {
       <ErrorNote error={error} />
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <Card className="p-2">
-          {buses.length ? (
+          {!fleet && !error ? (
+            <div role="status" className="flex h-40 items-center justify-center gap-2 text-sm text-muted"><Spinner small /> Cargando flota…</div>
+          ) : buses.length ? (
             <FleetMap buses={buses} focusId={focus} className="h-[560px] w-full rounded-xl" />
           ) : (
             <EmptyState

@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
-import { fetcher, send } from "@/lib/client/api";
+import { allKey, allPagesFetcher, fetcher, send } from "@/lib/client/api";
 import { addDays, DIRECTION_LABEL, formatLongDate, formatTime, friendlyError, STATUS_LABEL, todayGuayaquil } from "@/lib/format";
-import type { AdminAssignment, Driver, LineTimetable, Paginated, ServiceLine, TimetableDeparture, Vehicle } from "@/lib/types";
+import type { AdminAssignment, Driver, LineTimetable, ServiceLine, TimetableDeparture, Vehicle } from "@/lib/types";
 import { Badge, Button, Card, EmptyState, ErrorNote, Field, Input, Modal, PageHeader, Select, Spinner, statusTone } from "@/components/ui";
 
 function assignmentStatus(a: AdminAssignment): string {
@@ -19,7 +19,8 @@ export default function DeparturesPage() {
   const [assigning, setAssigning] = useState<TimetableDeparture | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const { data: lines } = useSWR<ServiceLine[]>("admin/operational/service-lines", fetcher);
+  const { data: lines, error: linesError } = useSWR<ServiceLine[]>("admin/operational/service-lines", fetcher);
+  const [cancelling, setCancelling] = useState<string | null>(null);
   useEffect(() => {
     if (!lineId && lines?.[0]) setLineId(lines[0].id);
   }, [lines, lineId]);
@@ -33,13 +34,17 @@ export default function DeparturesPage() {
   );
 
   const cancel = async (assignment: AdminAssignment) => {
+    if (cancelling) return;
     if (!confirm(`¿Cancelar la asignación de ${assignment.vehicle.code}? El bus y el conductor quedan libres.`)) return;
+    setCancelling(assignment.id);
     setActionError(null);
     try {
       await send("POST", `admin/operational/service-assignments/${assignment.id}/cancel`);
-      await mutate();
     } catch (e) {
       setActionError(friendlyError((e as Error).message));
+    } finally {
+      setCancelling(null);
+      await mutate();
     }
   };
 
@@ -73,12 +78,13 @@ export default function DeparturesPage() {
             </Select>
           </Field>
         </div>
-        <p className="mt-3 text-sm capitalize text-muted">{formatLongDate(date)}</p>
+        <p className="mt-3 text-sm text-muted first-letter:uppercase">{formatLongDate(date)}</p>
       </Card>
 
-      <ErrorNote error={error} />
+      <ErrorNote error={error ?? linesError} />
+      {lines && lines.length === 0 ? <Card className="mb-4"><EmptyState title="No hay líneas de servicio" message="Carga las líneas con el dataset de referencia o la API." /></Card> : null}
       {actionError ? <div className="mb-4"><ErrorNote error={actionError} /></div> : null}
-      {isLoading ? (
+      {isLoading || (!lines && !linesError) ? (
         <Spinner />
       ) : departures.length === 0 ? (
         <Card>
@@ -121,7 +127,7 @@ export default function DeparturesPage() {
                           <div className="flex items-center gap-2">
                             <Badge tone={statusTone(status)}>{STATUS_LABEL[status] ?? status}</Badge>
                             {status === "ASSIGNED" ? (
-                              <Button tone="danger" className="h-8 px-3 text-xs" onClick={() => void cancel(a)}>Cancelar</Button>
+                              <Button tone="danger" className="h-8 px-3 text-xs" loading={cancelling === a.id} disabled={!!cancelling} onClick={() => void cancel(a)}>Cancelar</Button>
                             ) : null}
                           </div>
                         </div>
@@ -141,8 +147,8 @@ export default function DeparturesPage() {
 }
 
 function AssignModal({ departure, onClose, onDone }: { departure: TimetableDeparture | null; onClose: () => void; onDone: () => void }) {
-  const { data: vehicles } = useSWR<Paginated<Vehicle>>(departure ? "admin/vehicles?limit=100" : null, fetcher);
-  const { data: drivers } = useSWR<Paginated<Driver>>(departure ? "admin/drivers?limit=100" : null, fetcher);
+  const { data: vehicles } = useSWR<Vehicle[]>(departure ? allKey("admin/vehicles") : null, allPagesFetcher);
+  const { data: drivers } = useSWR<Driver[]>(departure ? allKey("admin/drivers") : null, allPagesFetcher);
   const [vehicleId, setVehicleId] = useState("");
   const [driverId, setDriverId] = useState("");
   const [templateId, setTemplateId] = useState("");
@@ -183,7 +189,7 @@ function AssignModal({ departure, onClose, onDone }: { departure: TimetableDepar
         <Field label="Bus">
           <Select required value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
             <option value="">Selecciona un bus</option>
-            {(vehicles?.data ?? []).filter((v) => v.status === "ACTIVE").map((v) => (
+            {(vehicles ?? []).filter((v) => v.status === "ACTIVE").map((v) => (
               <option key={v.id} value={v.id}>{v.code} · {v.plate} · {v.capacity} pasajeros</option>
             ))}
           </Select>
@@ -191,7 +197,7 @@ function AssignModal({ departure, onClose, onDone }: { departure: TimetableDepar
         <Field label="Conductor" hint="Solo conductores activos. Para que use la app, vincula su correo en Conductores.">
           <Select required value={driverId} onChange={(e) => setDriverId(e.target.value)}>
             <option value="">Selecciona un conductor</option>
-            {(drivers?.data ?? []).filter((d) => d.status === "ACTIVE").map((d) => (
+            {(drivers ?? []).filter((d) => d.status === "ACTIVE").map((d) => (
               <option key={d.id} value={d.id}>{d.name}{d.accountEmail ? "" : " (sin acceso a la app)"}</option>
             ))}
           </Select>

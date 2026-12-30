@@ -73,5 +73,21 @@ export function friendlyError(message: string): string {
   if (message.includes("DRIVER_ROLE_MANAGED")) return "El rol de conductor se asigna desde Conductores (vincular cuenta).";
   if (message.includes("own account")) return "No puedes modificar tu propia cuenta.";
   if (message.includes("Only a SUPER_ADMIN")) return "Solo un super administrador puede gestionar administradores.";
+  if (/ThrottlerException|Too Many Requests/i.test(message)) return "Demasiados intentos seguidos. Espera un minuto e inténtalo de nuevo.";
+  if (message.includes("Invalid or expired verification code")) return "El código es inválido o ya venció. Solicita uno nuevo.";
+  if (message.includes("Invalid verification code")) return "El código es incorrecto.";
+  if (message.includes("Maximum verification attempts")) return "Superaste los intentos permitidos. Solicita un código nuevo.";
+  if (message.includes("User is deactivated")) return "Esta cuenta está desactivada.";
+  if (message.includes("Email domain is not allowed")) return "Ese correo no está autorizado para ingresar.";
+  if (message.includes("Vehicle is not active")) return "Ese bus no está activo.";
+  if (message.includes("Driver is not active")) return "Ese conductor no está activo.";
+  if (/Forbidden resource/i.test(message)) return "No tienes permiso para realizar esta acción.";
+  if (/^Unauthorized$/i.test(message)) return "Tu sesión expiró. Vuelve a ingresar.";
+  if (/ not found$|^Not Found$/i.test(message)) return "El registro ya no existe. Actualiza la página.";
   return message;
+}
+
+/** Escapa texto para insertarlo en HTML (popups de Leaflet): el código y la placa de un bus los escribe un operador. */
+export function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { friendlyError } from "@/lib/format";
+import { useEffect, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 
 /** Componentes base del panel (estilo coherente con la app móvil: navy, azul UPS y dorado). */
 
@@ -106,7 +107,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...props} className={cx(inputClass, "pr-8", props.className)} />;
 }
 
-export function Table({ head, children, empty }: { head: string[]; children: ReactNode; empty?: ReactNode }) {
+export function Table({ head, children, empty, loading }: { head: string[]; children: ReactNode; empty?: ReactNode; loading?: boolean }) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-line bg-white">
       <table className="w-full min-w-[640px] text-left text-sm">
@@ -115,6 +116,11 @@ export function Table({ head, children, empty }: { head: string[]; children: Rea
         </thead>
         <tbody className="divide-y divide-line">{children}</tbody>
       </table>
+      {loading ? (
+        <div role="status" className="flex items-center justify-center gap-2 px-6 py-10 text-sm text-muted">
+          <Spinner small /> Cargando…
+        </div>
+      ) : null}
       {empty}
     </div>
   );
@@ -136,8 +142,8 @@ export function EmptyState({ title, message, action }: { title: string; message?
 
 export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null;
-  const message = error instanceof Error ? error.message : String(error);
-  return <div className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">{message}</div>;
+  const message = friendlyError(error instanceof Error ? error.message : String(error));
+  return <div role="alert" className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">{message}</div>;
 }
 
 export function Modal({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
@@ -147,19 +153,30 @@ export function Modal({ open, title, onClose, children }: { open: boolean; title
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
+  const dialog = useRef<HTMLDivElement>(null);
+  // Accesibilidad: al abrir, el foco pasa al diálogo (o a su primer campo) y al cerrar vuelve a donde estaba.
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const first = dialog.current?.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea");
+    (first ?? dialog.current)?.focus();
+    return () => previous?.focus?.();
+  }, [open]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-navy/40 p-4" onMouseDown={onClose}>
       <div
+        ref={dialog}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl outline-none"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between gap-4">
           <h2 className="text-lg font-bold text-navy">{title}</h2>
-          <button onClick={onClose} aria-label="Cerrar" className="rounded-lg px-2 text-xl text-muted hover:bg-canvas">×</button>
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-lg px-2 text-xl text-muted hover:bg-canvas">×</button>
         </div>
         {children}
       </div>
@@ -182,7 +199,7 @@ export function Pagination({ page, total, limit, onPage }: { page: number; total
   const pages = Math.max(1, Math.ceil(total / limit));
   return (
     <div className="mt-4 flex items-center justify-between text-sm text-muted">
-      <span>{total} registros</span>
+      <span>{total} {total === 1 ? "registro" : "registros"}</span>
       <div className="flex items-center gap-2">
         <Button tone="outline" disabled={page <= 1} onClick={() => onPage(page - 1)}>Anterior</Button>
         <span>{page} / {pages}</span>

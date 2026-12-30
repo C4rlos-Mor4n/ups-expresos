@@ -5,13 +5,14 @@ import useSWR from "swr";
 import { fetcher, send } from "@/lib/client/api";
 import { friendlyError, STATUS_LABEL } from "@/lib/format";
 import type { Paginated, Vehicle } from "@/lib/types";
-import { Badge, Button, EmptyState, ErrorNote, Field, Input, Modal, PageHeader, Select, Table, Td, statusTone } from "@/components/ui";
+import { Badge, Button, EmptyState, ErrorNote, Field, Input, Modal, PageHeader, Pagination, Select, Table, Td, statusTone } from "@/components/ui";
 
 type Draft = { id?: string; code: string; plate: string; capacity: string; status: string };
 const EMPTY: Draft = { code: "", plate: "", capacity: "40", status: "ACTIVE" };
 
 export default function VehiclesPage() {
-  const { data, error, mutate } = useSWR<Paginated<Vehicle>>("admin/vehicles?limit=100", fetcher);
+  const [page, setPage] = useState(1);
+  const { data, error, mutate } = useSWR<Paginated<Vehicle>>(`admin/vehicles?page=${page}&limit=50`, fetcher);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -21,7 +22,13 @@ export default function VehiclesPage() {
     if (!draft) return;
     setSaving(true);
     setFormError(null);
-    const body = { code: draft.code.trim(), plate: draft.plate.trim().toUpperCase(), capacity: Number(draft.capacity), status: draft.status };
+    const capacity = Number(draft.capacity);
+    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 120) {
+      setFormError("La capacidad debe ser un número entero entre 1 y 120.");
+      setSaving(false);
+      return;
+    }
+    const body = { code: draft.code.trim(), plate: draft.plate.trim().toUpperCase(), capacity, status: draft.status };
     try {
       if (draft.id) await send("PATCH", `admin/vehicles/${draft.id}`, body);
       else await send("POST", "admin/vehicles", body);
@@ -44,6 +51,7 @@ export default function VehiclesPage() {
       <ErrorNote error={error} />
       <Table
         head={["Código", "Placa", "Capacidad", "Estado", ""]}
+        loading={!data && !error}
         empty={data && data.data.length === 0 ? <EmptyState title="Aún no hay buses" message="Registra el primer bus de la flota." /> : null}
       >
         {(data?.data ?? []).map((v) => (
@@ -58,6 +66,7 @@ export default function VehiclesPage() {
           </tr>
         ))}
       </Table>
+      {data ? <Pagination page={page} total={data.meta.total} limit={50} onPage={setPage} /> : null}
       <Modal open={!!draft} onClose={() => setDraft(null)} title={draft?.id ? "Editar bus" : "Nuevo bus"}>
         {draft ? (
           <form onSubmit={save} className="space-y-4">

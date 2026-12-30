@@ -1,6 +1,7 @@
 import { type NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 import { apiFetch } from "@/lib/server/session";
-import { allowedApiPath, forbidden, relay, sameOrigin } from "@/lib/server/guards";
+import { allowedApiPath, failure, forbidden, MAX_BODY_BYTES, relay, sameOrigin } from "@/lib/server/guards";
 
 type Context = { params: Promise<{ path: string[] }> };
 
@@ -9,14 +10,24 @@ type Context = { params: Promise<{ path: string[] }> };
  * rutas /admin/* y /auth/me. La API sigue validando roles en cada endpoint.
  */
 async function forward(request: NextRequest, context: Context) {
-  const { path } = await context.params;
-  const target = path.map(encodeURIComponent).join("/");
-  if (!allowedApiPath(target)) return forbidden("Ruta no permitida");
-  if (request.method !== "GET" && !sameOrigin(request)) return forbidden();
-  const query = request.nextUrl.search;
-  const body = request.method === "GET" || request.method === "DELETE" ? undefined : await request.text();
-  const response = await apiFetch(`${target}${query}`, { method: request.method, body: body || undefined });
-  return relay(response);
+  try {
+    const { path } = await context.params;
+    const target = path.map(encodeURIComponent).join("/");
+    if (!allowedApiPath(target)) return forbidden("Ruta no permitida");
+    if (request.method !== "GET" && !sameOrigin(request)) return forbidden();
+    const query = request.nextUrl.search;
+    let body: string | undefined;
+    if (request.method !== "GET" && request.method !== "DELETE") {
+      body = await request.text();
+      if (Buffer.byteLength(body) > MAX_BODY_BYTES) {
+        return NextResponse.json({ message: "La solicitud es demasiado grande." }, { status: 413 });
+      }
+    }
+    const response = await apiFetch(`${target}${query}`, { method: request.method, body: body || undefined });
+    return relay(response);
+  } catch (error) {
+    return failure(error);
+  }
 }
 
 export const GET = forward;

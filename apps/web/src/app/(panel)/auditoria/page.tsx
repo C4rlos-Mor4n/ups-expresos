@@ -5,9 +5,24 @@ import useSWR from "swr";
 import { fetcher } from "@/lib/client/api";
 import { formatDateTime } from "@/lib/format";
 import type { AuditLog, Page } from "@/lib/types";
-import { Card, ErrorNote, PageHeader, Pagination, Select, Table, Td } from "@/components/ui";
+import { Card, EmptyState, ErrorNote, PageHeader, Pagination, Select, Table, Td } from "@/components/ui";
 
-const ENTITIES = ["ServiceAssignment", "ServiceRun", "Driver", "Vehicle", "Stop", "User", "TrackingDevice", "ServiceCalendar"];
+const ENTITY_LABEL: Record<string, string> = {
+  ServiceAssignment: "Asignación de bus",
+  ServiceRun: "Recorrido",
+  Driver: "Conductor",
+  Vehicle: "Bus",
+  Stop: "Parada",
+  User: "Usuario",
+  TrackingDevice: "GPS",
+  ServiceCalendar: "Calendario de horarios",
+  SchedulePattern: "Patrón de horario",
+  ScheduleTime: "Hora de salida",
+  ScheduleJourneyTemplate: "Recorrido de una salida",
+  ServiceException: "Excepción (feriado)",
+  ScheduledDeparture: "Salidas generadas",
+};
+const ENTITIES = Object.keys(ENTITY_LABEL);
 
 const ACTION_LABEL: Record<string, string> = {
   SERVICE_RUN_START: "Inició recorrido",
@@ -22,6 +37,15 @@ const ACTION_LABEL: Record<string, string> = {
   TRACKING_DEVICE_UNBIND: "Desvinculó GPS",
   TRACKING_DEVICE_UPDATE: "Cambió estado de GPS",
   USER_UPDATE: "Modificó usuario",
+  CREATE: "Creó",
+  UPDATE: "Modificó",
+  DELETE: "Eliminó",
+  PUBLISH: "Publicó",
+  ARCHIVE: "Archivó",
+  CANCEL: "Canceló",
+  MATERIALIZE: "Generó salidas",
+  UPDATE_DAYS: "Cambió los días",
+  UPDATE_STOP_TIMES: "Cambió los tiempos por parada",
 };
 
 export default function AuditPage() {
@@ -34,18 +58,22 @@ export default function AuditPage() {
       <Card className="mb-6 max-w-sm">
         <Select value={entity} onChange={(e) => { setEntity(e.target.value); setPage(1); }}>
           <option value="">Todas las entidades</option>
-          {ENTITIES.map((e) => <option key={e} value={e}>{e}</option>)}
+          {ENTITIES.map((e) => <option key={e} value={e}>{ENTITY_LABEL[e]}</option>)}
         </Select>
       </Card>
       <ErrorNote error={error} />
-      <Table head={["Fecha", "Acción", "Entidad", "Realizado por", "Detalle"]}>
+      <Table
+        head={["Fecha", "Acción", "Entidad", "Realizado por", "Detalle"]}
+        loading={!data && !error}
+        empty={data && data.items.length === 0 ? <EmptyState title="Sin registros" message="No hay acciones registradas con este filtro." /> : null}
+      >
         {(data?.items ?? []).map((log) => (
           <tr key={log.id}>
             <Td className="whitespace-nowrap">{formatDateTime(log.createdAt)}</Td>
             <Td className="font-semibold">{ACTION_LABEL[log.action] ?? log.action}</Td>
-            <Td className="text-xs text-muted">{log.entity}</Td>
+            <Td className="text-xs text-muted">{ENTITY_LABEL[log.entity] ?? log.entity}</Td>
             <Td>{log.actorEmail ?? <span className="text-muted">Sistema</span>}</Td>
-            <Td className="max-w-[360px] truncate text-xs text-muted" >{log.metadata ? JSON.stringify(log.metadata) : "—"}</Td>
+            <Td className="max-w-[360px] truncate text-xs text-muted"><span title={log.metadata ? JSON.stringify(log.metadata) : undefined}>{log.metadata ? JSON.stringify(log.metadata) : "—"}</span></Td>
           </tr>
         ))}
       </Table>
