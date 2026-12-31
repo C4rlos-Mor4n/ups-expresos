@@ -10,38 +10,21 @@ compartas ninguno: un APK de pruebas apuntando a producción escribiría datos f
 
 ## Desplegar
 
-### Primera vez en un servidor propio
+### Primera vez
 
-Requisitos: Docker con Compose, el dominio apuntando a la IP del servidor, y los puertos 80 y 443 abiertos.
+En un servidor propio: [`despliegue-servidor.md`](./despliegue-servidor.md), paso a paso. `deploy/upsgo.sh` genera las
+credenciales, levanta los servicios y activa el dominio.
 
-```bash
-git clone <repositorio> ups-go && cd ups-go
-cp .env.example .env     # completar todo; los secretos con: openssl rand -base64 48
-docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
-curl https://<dominio>/health        # {"status":"ok",...}
-```
-
-- El certificado se pide y se renueva solo. Con uno propio de la universidad: `TLS_DIRECTIVE` y `TLS_CERTS_DIR` en `.env`.
-- Con un proxy que ya gestiona HTTPS (Dokploy/Traefik), usa solo `docker-compose.yml`, apunta el dominio al servicio
-  **`gateway`, puerto 80**, y deja `TRUST_PROXY_HOPS=2`.
-- Salida a Internet necesaria: SMTP, Docker Hub, npm (al construir) y Let's Encrypt.
-
-Luego los datos de transporte (solo la primera vez; **borra** horarios y asignaciones existentes):
-
-```bash
-docker compose exec api node dist/scripts/seed-from-reference.js
-```
+Con Dokploy o Traefik: usa solo `docker-compose.yml`, apunta el dominio al servicio **`gateway`, puerto 80**, y deja
+`TRUST_PROXY_HOPS=2`.
 
 ### Actualizar
 
 ```bash
-docker compose exec backup backup.sh once     # respaldo antes de tocar nada
-git pull
-docker compose up -d --build                  # añade -f docker-compose.https.yml si lo usas
-docker compose logs --since 2m migrate api
+deploy/upsgo.sh actualizar     # respaldo, git pull, construir, levantar y verificar
 ```
 
-`migrate` aplica las migraciones antes de arrancar la API. En Dokploy, un push a `main` dispara todo esto.
+`migrate` aplica las migraciones antes de arrancar la API. En Dokploy se despliega desde `main`; haz antes un respaldo.
 
 ### Volver atrás
 
@@ -87,6 +70,7 @@ docker compose start api
 ## Vigilar
 
 ```bash
+deploy/upsgo.sh verificar                                 # revisión completa
 docker compose ps                                         # todo "healthy"
 docker compose logs -f api
 docker compose logs api | grep "Schedule maintenance"     # renovación y generación de salidas

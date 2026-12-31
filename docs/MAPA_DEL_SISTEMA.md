@@ -52,6 +52,7 @@ Tres ideas que explican casi todas las decisiones:
 | [`docker-compose.https.yml`](../docker-compose.https.yml) | Se añade en un servidor propio: publica 80/443 con certificado automático. |
 | [`docker-compose.local.yml`](../docker-compose.local.yml) | Se añade para pruebas: publica la API en el host. |
 | [`deploy/gateway/`](../deploy/gateway) | Caddy. `rutas.caddy` reparte el tráfico; `Caddyfile` (HTTP interno) y `Caddyfile.https` (TLS propio) lo envuelven. |
+| [`deploy/upsgo.sh`](../deploy/upsgo.sh) | Instalador y operación en un servidor propio: credenciales, correo, dominio, verificación. |
 | [`deploy/backup/`](../deploy/backup) | Respaldo diario y restauración. |
 | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | Verificaciones automáticas en cada PR y en `main`: API, app, panel y despliegue. |
 
@@ -67,7 +68,7 @@ Tres ideas que explican casi todas las decisiones:
 
 **Un solo dominio basta** por entorno: `/panel` es el panel y el resto es la API. La URL de la API queda **fija dentro
 del APK** al compilar: cambiar de dominio exige un APK nuevo. Despliegue paso a paso, respaldos y averías:
-[`operacion.md`](./operacion.md).
+[`operacion.md`](./operacion.md). Instalar en un servidor propio: [`despliegue-servidor.md`](./despliegue-servidor.md).
 
 ## 3. API, módulo por módulo
 

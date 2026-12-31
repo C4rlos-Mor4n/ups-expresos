@@ -24,11 +24,12 @@ La [guía de operación](./docs/operacion.md).
 ### Desplegar con Docker
 
 ```bash
-cp .env.example .env            # completa secretos, SMTP y dominios
-docker compose up -d --build    # entrada: servicio gateway, puerto 80
+deploy/upsgo.sh configurar      # genera .env con credenciales nuevas
+deploy/upsgo.sh correo          # datos SMTP
+deploy/upsgo.sh levantar
 ```
 
-Guía completa (HTTPS, Dokploy, respaldos, averías): [`docs/operacion.md`](./docs/operacion.md).
+Instalar en un servidor propio: [`docs/despliegue-servidor.md`](./docs/despliegue-servidor.md). Operarlo: [`docs/operacion.md`](./docs/operacion.md).
 
 ### Desarrollo de la API
 

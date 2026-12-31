@@ -230,6 +230,9 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.local.yml config -q
           docker compose -f docker-compose.yml -f docker-compose.https.yml config -q
 
+      - name: Lint server scripts
+        run: shellcheck -S warning deploy/upsgo.sh deploy/backup/backup.sh
+
       - name: Validate gateway configuration
         run: |
           docker build -t ups-go-gateway deploy/gateway

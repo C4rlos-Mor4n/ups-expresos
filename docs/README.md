@@ -6,6 +6,7 @@ La documentación está separada por superficie del producto:
 | Documento | Contenido |
 |---|---|
 | [`MAPA_DEL_SISTEMA.md`](./MAPA_DEL_SISTEMA.md) | **Empieza aquí.** Todas las piezas, cómo se hablan, qué hace cada archivo y dónde tocar para cambiar cada cosa. |
+| [`despliegue-servidor.md`](./despliegue-servidor.md) | Instalar en un servidor propio paso a paso, apto para dárselo a una IA. |
 | [`operacion.md`](./operacion.md) | Desplegar, respaldar, vigilar y resolver averías. |
 | [`api/`](./api/README.md) | Backend NestJS + Prisma + PostgreSQL: arquitectura, dominio, endpoints, configuración, despliegue, pruebas, convenciones. |
 | [`app/`](./app/README.md) | Aplicación móvil Expo / React Native (Student y Driver): arquitectura, build y publicación, convenciones, diseño y producto. |

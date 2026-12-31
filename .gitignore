@@ -82,3 +82,6 @@ apps/api/openapi-spec.json
 .agents/
 
 artifacts/
+# Certificados del servidor
+deploy/certs/
+docker-compose.override.yml
