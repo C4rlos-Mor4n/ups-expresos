@@ -1,0 +1,28 @@
+@startuml DDS-secuencia-CU-001
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-001-EE-1: Inicio de sesión exitoso
+
+actor "Usuario" as U
+participant "App móvil" as A
+participant "AuthController" as C
+participant "AuthService" as S
+database "PostgreSQL" as D
+participant "Servidor SMTP" as M
+
+U -> A : correo y «Enviar código»
+A -> C : POST /auth/request-code
+C -> S : requestCode(dto)
+S -> S : valida dominio y genera código
+S -> D : guarda hash, intentos = 0, vence en 10 min
+S -> M : envía el código
+U -> A : código de 6 dígitos
+A -> C : POST /auth/verify-code
+C -> S : verifyCode(dto)
+S -> D : descuenta un intento de forma atómica
+S -> S : compara el código con el hash
+S -> D : crea la sesión
+S --> A : token de acceso y de renovación
+A --> U : pantalla según el rol
+@enduml

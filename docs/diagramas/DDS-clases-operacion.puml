@@ -1,0 +1,85 @@
+@startuml DDS-clases-operacion
+!pragma layout smetana
+!include _estilo.iuml
+title Diagrama de clases (2/3): operación, rastreo y aplicación móvil
+skinparam classAttributeIconSize 0
+class StudentOperationalController
+class DriverOperationalController
+class AdminOperationalController
+class OperationalService <<DIS-03>> {
+  +getStudentServiceLines(campusId)
+  +getStudentDepartures(lineId, fecha, sentido)
+  +getStudentDepartureDetail(id)
+  +isSuspended(departure): Promise<boolean>
+  +getDriverAssignmentsToday(userId)
+  +startDriverRun(userId, assignmentId)
+  +finishDriverRun(userId, runId)
+  +createAssignment(dto, actorId)
+  +cancelAssignment(id, actorId)
+  +startRunAutomatically(id): Promise<boolean>
+  +finishRunAutomatically(id): Promise<boolean>
+}
+class HunterWebhookController <<DIS-04>> {
+  +receiveAny(request, body)
+  +receiveEvents(request, body)
+  +receiveAlerts(request, body)
+  -authorize(request): void
+}
+class "hunter-payload" as HP <<DIS-05>> {
+  +normalizeHunterPayload(input, kind?, now)
+  +parseHunterDate(value): Date
+  +trackingDedupKey(report): string
+}
+class TrackingService <<DIS-06>> {
+  +ingest(reports): Promise<IngestResult>
+  +toPosition(device, now): VehiclePosition
+  +positionsForVehicles(ids): Promise<Map>
+  +purgeHistory(now): Promise<number>
+}
+class TrackingLiveService <<DIS-07>> {
+  +departureLive(departureId)
+  +driverAssignmentLive(userId, assignmentId)
+  +listDevices()
+  +bindDevice(actorId, deviceId, vehicleId)
+  +setDeviceActive(actorId, deviceId, isActive)
+  +fleet()
+  +alerts(hours)
+  +trail(vehicleId, from, to)
+}
+class "tracking-freshness" as TF <<DIS-07>> {
+  +classifyFreshness(edad, umbrales)
+  +liveBusPhase(asignacion, ahora)
+}
+class OperationsAutoRunService <<DIS-08>> {
+  +tick(now): Promise<Resultado>
+  +{static} shouldAutoStart(modo, posicion): boolean
+}
+class "App: useLivePolling" as UP <<DIS-18>> {
+  +data
+  +error
+  +staleSeconds
+}
+class "App: AuthContext, client" as AC <<DIS-19>> {
+  +login(...)
+  +logout()
+  -refreshAccessToken()
+}
+class "App: studentPreferencesService" as SP <<DIS-20>> {
+  +get(userId)
+  +toggleFavoriteLine(userId, lineId)
+  +setStop(userId, lineId, sentido, stopId)
+}
+StudentOperationalController --> OperationalService
+DriverOperationalController --> OperationalService
+AdminOperationalController --> OperationalService
+HunterWebhookController --> HP
+HunterWebhookController --> TrackingService
+TrackingLiveService --> TrackingService
+TrackingLiveService --> OperationalService
+TrackingLiveService ..> TF
+TrackingService ..> TF
+OperationsAutoRunService --> TrackingService
+OperationsAutoRunService --> OperationalService
+UP ..> TrackingLiveService : HTTPS
+AC ..> StudentOperationalController : HTTPS
+@enduml

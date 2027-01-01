@@ -1,0 +1,26 @@
+@startuml DDS-secuencia-CU-002
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-002-EE-1: Renovación de la sesión y cambio de nombre
+
+actor "Usuario" as U
+participant "App (client.ts)" as A
+participant "AuthController" as C
+participant "AuthService" as S
+database "PostgreSQL" as D
+
+A -> C : solicitud con el token vencido
+C --> A : 401
+A -> C : POST /auth/refresh
+C -> S : refresh(dto)
+S -> D : busca la sesión y compara el hash
+S -> D : reemplaza el hash (uso único)
+S --> A : tokens nuevos
+A -> C : repite la solicitud original
+U -> A : «Cerrar sesión»
+A -> C : POST /auth/logout
+C -> S : logout(dto)
+S -> D : marca la sesión como revocada
+A --> U : pantalla de ingreso
+@enduml

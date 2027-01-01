@@ -1,0 +1,26 @@
+@startuml DDS-secuencia-CU-014
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-014-EE-1: Flota con buses en recorrido
+
+actor "Administrador" as U
+participant "Panel web" as W
+participant "AdminTracking\nController" as C
+participant "TrackingLive\nService" as S
+participant "Tracking\nService" as T
+database "PostgreSQL" as D
+
+U -> W : abre Monitoreo en vivo
+W -> C : GET /admin/tracking/fleet
+C -> S : fleet()
+S -> D : equipos, buses y recorridos en curso
+S -> T : toPosition(equipo)
+T --> S : posición y vigencia
+S --> W : flota
+W -> C : GET /admin/tracking/alerts
+C -> S : alerts(horas)
+S --> W : alertas
+W --> U : mapa y lista
+W -> W : repite cada 10 s
+@enduml

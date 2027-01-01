@@ -1,0 +1,23 @@
+@startuml DDS-secuencia-CU-010
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-010-EE-1: Alta de bus y de conductor con acceso
+
+actor "Administrador" as U
+participant "Panel web" as W
+participant "Vehicles\nController" as C
+participant "Vehicles\nService" as S
+participant "AuditLogs\nService" as L
+database "PostgreSQL" as D
+
+U -> W : datos del bus y «Guardar»
+W -> C : POST /admin/vehicles
+C -> C : valida el DTO y el rol
+C -> S : create(dto, administrador)
+S -> D : inserta el bus (placa única)
+S -> L : logAction(CREATE, Vehicle)
+L -> D : registro de auditoría
+S --> W : bus creado
+W --> U : lista actualizada
+@enduml

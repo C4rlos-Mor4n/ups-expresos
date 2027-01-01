@@ -1,0 +1,25 @@
+@startuml DDS-secuencia-CU-013
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-013-EE-1: Vinculación de un equipo nuevo
+
+actor "Administrador" as U
+participant "Panel web" as W
+participant "AdminTracking\nController" as C
+participant "TrackingLive\nService" as S
+participant "AuditLogs\nService" as L
+database "PostgreSQL" as D
+
+U -> W : abre GPS
+W -> C : GET /admin/tracking/devices
+C -> S : listDevices()
+S --> W : equipos y último reporte
+U -> W : elige el bus
+W -> C : vincula el equipo al bus
+C -> S : bindDevice(administrador, equipo, bus)
+S -> D : comprueba que el bus no tenga equipo
+S -> D : guarda el vínculo
+S -> L : logAction(equipo, bus)
+W --> U : equipo vinculado
+@enduml

@@ -1,0 +1,21 @@
+@startuml DDS-secuencia-CU-004
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-004-EE-1: Detalle con paradas y bus asignado
+
+actor "Estudiante" as U
+participant "App móvil" as A
+participant "StudentOperational\nController" as C
+participant "Operational\nService" as S
+database "PostgreSQL" as D
+
+U -> A : elige una salida
+A -> C : GET /student/scheduled-departures/:id
+C -> S : getStudentDepartureDetail(id)
+S -> D : salida, asignaciones, recorrido y paradas
+S -> S : isSuspended(salida)
+S -> S : mapStudentDeparture(salida)
+S --> A : detalle con hora por parada
+A --> U : recorrido, paradas y bus
+@enduml

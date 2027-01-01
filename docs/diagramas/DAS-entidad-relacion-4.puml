@@ -15,6 +15,7 @@ entity service_calendars {
   validFrom : date
   validUntil : date
   timezone : text
+  autoRenew : boolean
   status : DRAFT | PUBLISHED |\n         ARCHIVED
 }
 entity service_exceptions {

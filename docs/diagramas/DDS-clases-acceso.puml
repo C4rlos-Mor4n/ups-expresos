@@ -1,0 +1,81 @@
+@startuml DDS-clases-acceso
+!pragma layout smetana
+!include _estilo.iuml
+title Diagrama de clases (1/3): acceso, sesión y administración
+skinparam classAttributeIconSize 0
+class AuthController <<DIS-01>> {
+  +requestCode(dto: RequestCodeDto)
+  +verifyCode(dto: VerifyCodeDto)
+  +refresh(dto: RefreshTokenDto)
+  +logout(dto: LogoutDto)
+}
+class AuthService <<DIS-01>> {
+  -prisma: PrismaService
+  -jwtService: JwtService
+  -mailService: MailService
+  +requestCode(dto): Promise<RequestCode>
+  +verifyCode(dto): Promise<AuthTokensDto>
+  +refresh(dto): Promise<AuthTokensDto>
+  +logout(dto): Promise<void>
+  +getMe(userId): Promise<AuthUserDto>
+  +updateMe(userId, dto): Promise<AuthUserDto>
+}
+class MailService {
+  +sendOtp(email, code)
+}
+class JwtStrategy <<DIS-02>> {
+  +validate(payload): JwtPayload
+}
+class AppThrottlerGuard <<DIS-02>> {
+  #getTracker(request): Promise<string>
+  +canActivate(context): Promise<boolean>
+}
+class RolesGuard <<DIS-02>> {
+  +canActivate(context): boolean
+}
+class AdminController <<DIS-15>>
+class AdminService <<DIS-15>> {
+  +listUsers(query)
+  +updateUser(actor, userId, dto)
+  +listAuditLogs(query)
+  +dashboard(fecha?)
+}
+class AuditLogsService <<DIS-16>> {
+  +logAction(actorId, action, entity, entityId, metadata)
+}
+class VehiclesService <<DIS-14>> {
+  +create(dto, actorId)
+  +update(id, dto, actorId)
+  +findAll(page, limit)
+  +remove(id, actorId)
+}
+class DriversService <<DIS-14>> {
+  +create(dto, actorId)
+  +update(id, dto, actorId)
+  +linkAccount(id, dto, actorId)
+  +unlinkAccount(id, actorId)
+}
+class StopsService <<DIS-14>> {
+  +create(dto, actorId)
+  +update(id, dto, actorId)
+  +remove(id, actorId)
+}
+class HealthService <<DIS-17>> {
+  +check()
+  +checkDb()
+}
+class PrismaService
+AuthController --> AuthService
+AuthService --> MailService
+AuthService --> PrismaService
+JwtStrategy --> PrismaService
+AdminController --> AdminService
+AdminService --> AuditLogsService
+VehiclesService --> AuditLogsService
+DriversService --> AuditLogsService
+StopsService --> AuditLogsService
+AuditLogsService --> PrismaService
+HealthService --> PrismaService
+AuthController ..> AppThrottlerGuard : protegido por
+AdminController ..> RolesGuard : protegido por
+@enduml

@@ -15,11 +15,11 @@ node "OpenStreetMap\n(teselas del mapa)" as OSM
 node "Expo EAS\n(compilación y\nactualizaciones OTA)" as EAS
 
 node "Servidor Ubuntu Server 22.04/24.04 LTS\n2 vCPU · 8 GB RAM · SSD 100-250 GB\nDocker + Docker Compose" as SRV {
-  node "ngrok\n(túnel público temporal)" as NGR
-  node "gateway\nCaddy 2 · puerto 80" as GW
-  node "api\nNode.js 20 + NestJS 11\npuerto 3000" as API
+  node "gateway\nCaddy 2 · puertos 80 y 443\nHTTPS" as GW
+  node "api\nNode.js 22 + NestJS 11\npuerto 3000" as API
   node "web\nNext.js 16\npuerto 3001" as WEB
   node "migrate\nprisma migrate deploy\n(se ejecuta y termina)" as MIG
+  node "backup\npg_dump diario\n14 días" as BK
   database "postgres\nPostgreSQL 17\nvolumen ups_go_pgdata" as DB
 }
 
@@ -27,12 +27,12 @@ U1 --> PH
 U2 --> BR
 PH --> NET : HTTPS
 BR --> NET : HTTPS
-NET --> NGR
-NGR --> GW : HTTP
+NET --> GW : HTTPS
 GW --> API : /
 GW --> WEB : /panel
 API --> DB : SQL (Prisma)
 MIG --> DB : migraciones
+BK --> DB : respaldo
 WEB --> API : red interna
 GPS --> HUN : reportes GPS
 HUN --> NET : POST DataForward\n(clave X-API-Key)

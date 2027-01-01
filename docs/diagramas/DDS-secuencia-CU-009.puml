@@ -1,0 +1,25 @@
+@startuml DDS-secuencia-CU-009
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-009-EE-1: Reporte válido
+
+actor "Hunter" as H
+participant "Gateway" as G
+participant "HunterWebhook\nController" as C
+participant "hunter-payload" as N
+participant "Tracking\nService" as T
+database "PostgreSQL" as D
+
+H -> G : POST /integrations/hunter/dataforward
+G -> C : reenvía la solicitud
+C -> C : authorize(clave, IP)
+C -> N : normalizeHunterPayload(reporte)
+N --> C : reporte normalizado (UTC, km/h)
+C -> T : ingest(reportes)
+T -> D : registra el equipo si es nuevo
+T -> D : inserta el punto (clave única)
+T -> D : avanza la última posición si es más reciente
+T --> C : aceptados y repetidos
+C --> H : 200
+@enduml

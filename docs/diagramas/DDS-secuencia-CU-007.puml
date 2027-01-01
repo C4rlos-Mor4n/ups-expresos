@@ -1,0 +1,20 @@
+@startuml DDS-secuencia-CU-007
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-007-EE-1: Jornada con servicios asignados
+
+actor "Conductor" as U
+participant "App móvil" as A
+participant "DriverOperational\nController" as C
+participant "Operational\nService" as S
+database "PostgreSQL" as D
+
+U -> A : abre «Mis servicios»
+A -> C : GET /driver/operational/assignments/today
+C -> S : getDriverAssignmentsToday(usuario)
+S -> D : perfil de conductor activo
+S -> D : asignaciones de hoy
+S --> A : asignaciones
+A --> U : servicios del día
+@enduml

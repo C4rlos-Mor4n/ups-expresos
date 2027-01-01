@@ -1,0 +1,18 @@
+@startuml DDS-secuencia-CU-017
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-017-EE-1: Servicio disponible
+
+actor "Monitor" as M
+participant "Health\nController" as C
+participant "HealthService" as S
+database "PostgreSQL" as D
+
+M -> C : GET /health
+C -> S : check()
+S -> D : SELECT 1 (máximo 3 s)
+D --> S : respuesta
+S --> C : estado ok
+C --> M : 200
+@enduml

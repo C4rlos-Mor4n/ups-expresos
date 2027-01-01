@@ -1,0 +1,27 @@
+@startuml DDS-secuencia-CU-011
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-011-EE-2: Registro de un feriado
+
+actor "Administrador" as U
+participant "Panel web" as W
+participant "AdminSchedule\nController" as C
+participant "AdminSchedule\nService" as S
+participant "DepartureReconciler" as R
+participant "CalendarResolver" as V
+database "PostgreSQL" as D
+
+U -> W : «Registrar feriado» y datos
+W -> C : POST /admin/schedules/holidays
+C -> S : registerHoliday(dto, administrador)
+S -> D : publica la excepción NO_SERVICE
+S -> R : reconcile(línea, fecha)
+R -> V : resolveSchedule(línea, sentido, fecha)
+V --> R : sin servicio
+R -> D : borra las salidas sin asignaciones
+R --> S : retiradas y conservadas
+S -> D : registro de auditoría
+S --> W : resultado por línea
+W --> U : resumen
+@enduml

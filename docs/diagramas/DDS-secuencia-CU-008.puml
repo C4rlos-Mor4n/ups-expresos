@@ -1,0 +1,25 @@
+@startuml DDS-secuencia-CU-008
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-008-EE-1: Recorrido completo
+
+actor "Conductor" as U
+participant "App móvil" as A
+participant "DriverOperational\nController" as C
+participant "Operational\nService" as S
+database "PostgreSQL" as D
+
+U -> A : «Iniciar recorrido» y confirma
+A -> C : POST\n/driver/operational/assignments/:id/start
+C -> S : startDriverRun(usuario, asignación)
+S -> D : bloquea la asignación
+S -> S : comprueba dueño y estado
+S -> D : crea recorrido IN_PROGRESS (DRIVER)
+S --> A : recorrido en curso
+U -> A : «Finalizar recorrido» y confirma
+A -> C : POST\n/driver/operational/service-runs/:id/finish
+C -> S : finishDriverRun(usuario, recorrido)
+S -> D : recorrido COMPLETED con hora de fin
+A --> U : «Finalizado»
+@enduml

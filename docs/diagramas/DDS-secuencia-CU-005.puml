@@ -1,0 +1,25 @@
+@startuml DDS-secuencia-CU-005
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-005-EE-1: Posición en vivo durante el recorrido
+
+actor "Estudiante" as U
+participant "App (useLivePolling)" as A
+participant "StudentTracking\nController" as C
+participant "TrackingLive\nService" as L
+participant "Tracking\nService" as T
+database "PostgreSQL" as D
+
+U -> A : abre la salida
+A -> C : GET /student/scheduled-departures/:id/live
+C -> L : departureLive(id)
+L -> D : salida, asignaciones y recorrido
+L -> T : positionsForVehicles(buses)
+T -> D : última posición de cada equipo
+T -> T : classifyFreshness(antigüedad)
+L -> L : liveBusPhase(asignación, ahora)
+L --> A : buses, estado y refreshAfterSeconds
+A --> U : bus en el mapa y su estado
+A -> A : espera 10 s y repite
+@enduml

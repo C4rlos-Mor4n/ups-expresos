@@ -1,0 +1,18 @@
+@startuml DDS-secuencia-CU-006
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-006-EE-1: Línea favorita y campus recordados
+
+actor "Estudiante" as U
+participant "App móvil" as A
+participant "studentPreferences\nService" as P
+participant "SecureStore" as K
+
+U -> A : marca la línea como favorita
+A -> P : toggleFavoriteLine(usuario, línea)
+P -> K : lee las preferencias
+P -> K : guarda la lista actualizada
+P --> A : favoritas
+A --> U : «Tus líneas» actualizado
+@enduml

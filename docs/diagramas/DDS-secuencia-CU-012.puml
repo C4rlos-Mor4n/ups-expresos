@@ -1,0 +1,24 @@
+@startuml DDS-secuencia-CU-012
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-012-EE-1: Asignación y cancelación
+
+actor "Administrador" as U
+participant "Panel web" as W
+participant "AdminOperational\nController" as C
+participant "Operational\nService" as S
+participant "AuditLogs\nService" as L
+database "PostgreSQL" as D
+
+U -> W : elige salida, bus y conductor
+W -> C : POST /admin/operational/service-assignments
+C -> S : createAssignment(dto, administrador)
+S -> D : salida, bus y conductor activos
+S -> S : calcula la ventana planificada
+S -> D : busca conflictos de bus y conductor
+S -> D : crea la asignación ASSIGNED
+S -> L : logAction(CREATE)
+S --> W : asignación
+W --> U : salida con bus asignado
+@enduml

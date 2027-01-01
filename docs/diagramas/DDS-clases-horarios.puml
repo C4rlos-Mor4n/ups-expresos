@@ -1,0 +1,48 @@
+@startuml DDS-clases-horarios
+!pragma layout smetana
+!include _estilo.iuml
+title Diagrama de clases (3/3): programación de horarios
+skinparam classAttributeIconSize 0
+class AdminScheduleController
+class AdminScheduleService <<DIS-13>> {
+  +createCalendar(dto, actorId)
+  +publishCalendar(id, actorId)
+  +updateCalendarValidity(id, dto, actorId)
+  +archiveCalendar(id, actorId)
+  +registerHoliday(dto, actorId)
+  +publishException(id, actorId)
+  +cancelException(id, actorId)
+  +materialize(dto, actorId)
+}
+class CalendarResolverService <<DIS-09>> {
+  +resolveSchedule(linea, sentido, fecha)
+}
+class ScheduledDepartureMaterializerService <<DIS-10>> {
+  +materialize(linea, sentido, desde, hasta)
+}
+class ScheduleMaintenanceService <<DIS-11>> {
+  -firstRun: Timeout
+  -timer: Timeout
+  +run(now): Promise<ScheduleMaintenanceResult>
+}
+class DepartureReconcilerService <<DIS-12>> {
+  +reconcile(linea, desde, hasta): Promise<DepartureReconciliation>
+}
+class CalendarRepository {
+  +findPublishedCalendarCandidates(linea, fecha)
+  +findCalendarAggregate(id)
+}
+class AuditLogsService <<DIS-16>>
+class PrismaService
+AdminScheduleController --> AdminScheduleService
+AdminScheduleService --> DepartureReconcilerService
+AdminScheduleService --> ScheduledDepartureMaterializerService
+AdminScheduleService --> AuditLogsService
+ScheduleMaintenanceService --> ScheduledDepartureMaterializerService
+ScheduleMaintenanceService --> AuditLogsService
+DepartureReconcilerService --> CalendarResolverService
+DepartureReconcilerService --> ScheduledDepartureMaterializerService
+ScheduledDepartureMaterializerService --> CalendarResolverService
+CalendarResolverService --> CalendarRepository
+CalendarRepository --> PrismaService
+@enduml

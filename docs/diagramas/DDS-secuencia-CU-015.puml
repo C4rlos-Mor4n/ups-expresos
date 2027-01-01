@@ -1,0 +1,26 @@
+@startuml DDS-secuencia-CU-015
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-015-EE-1: Desactivación de una cuenta
+
+actor "Administrador" as U
+participant "Panel web" as W
+participant "Admin\nController" as C
+participant "AdminService" as S
+participant "AuditLogs\nService" as L
+database "PostgreSQL" as D
+
+U -> W : desactiva una cuenta y confirma
+W -> C : PATCH /admin/users/:id
+C -> S : updateUser(actor, usuario, dto)
+S -> S : comprueba permisos del actor
+S -> D : actualiza el estado
+S -> D : revoca las sesiones
+S -> L : logAction(UPDATE, User)
+W --> U : cuenta inactiva
+U -> W : abre Auditoría
+W -> C : GET /admin/audit-logs
+C -> S : listAuditLogs(filtros)
+S --> W : registros
+@enduml

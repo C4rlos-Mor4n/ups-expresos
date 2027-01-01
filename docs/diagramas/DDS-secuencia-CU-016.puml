@@ -1,0 +1,23 @@
+@startuml DDS-secuencia-CU-016
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-016-EE-1: Inicio y cierre según horario y GPS
+
+participant "Temporizador" as R
+participant "OperationsAutoRun\nService" as O
+participant "Tracking\nService" as T
+participant "Operational\nService" as S
+database "PostgreSQL" as D
+
+R -> O : tick() cada minuto
+O -> D : asignaciones con hora cumplida
+O -> T : positionsForVehicles(buses)
+T --> O : posiciones y vigencia
+O -> O : shouldAutoStart(modo, posición)
+O -> S : startRunAutomatically(asignación)
+S -> D : recorrido IN_PROGRESS (SYSTEM)
+O -> D : recorridos vencidos
+O -> S : finishRunAutomatically(recorrido)
+S -> D : recorrido COMPLETED (SYSTEM)
+@enduml

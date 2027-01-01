@@ -1,0 +1,24 @@
+@startuml DDS-secuencia-CU-003
+!include _estilo.iuml
+skinparam sequenceMessageAlign center
+autonumber
+title CU-003-EE-1: Consulta con salidas programadas
+
+actor "Estudiante" as U
+participant "App móvil" as A
+participant "StudentOperational\nController" as C
+participant "Operational\nService" as S
+database "PostgreSQL" as D
+
+U -> A : elige campus
+A -> C : GET /student/campuses/:id/service-lines
+C -> S : getStudentServiceLines(campusId)
+S -> D : líneas activas del campus
+S --> A : líneas
+U -> A : elige línea, fecha y sentido
+A -> C : GET /student/service-lines/:id/departures
+C -> S : getStudentDepartures(id, fecha, sentido)
+S -> D : salidas de la fecha, sin las suspendidas
+S --> A : salidas con su estado
+A --> U : lista en orden de hora
+@enduml
